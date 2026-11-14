@@ -886,6 +886,87 @@ private func readText(_ url: URL) throws -> [String] {
     }
 }
 
+// Stand-in workers, as shell scripts that write frames the way a real worker does.
+@Suite struct WorkerTests {
+    private let frame = #"{"time":1,"found":[{"text":"9611","box":[[0.1,0.2],[0.3,0.04]]}],"careful":false}"#
+
+    private func worker(_ script: String, in folder: TemporaryFolder) throws -> URL {
+        let url = folder.file("worker.sh")
+        try "#!/bin/sh\n\(script)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+
+    private func read(with worker: URL, stallLimit: Double = TextFinder.stallLimit) async throws -> [TextTracker.Frame] {
+        try await TextFinder.read(URL(fileURLWithPath: "/dev/null"), from: 0, to: 20, pass: .sampled, texts: ["9611"],
+                                  control: SearchControl(), worker: worker, stallLimit: stallLimit) { _ in }
+    }
+
+    // The first run hangs, as when Vision gets stuck, and the second reads normally.
+    @Test func aStalledWorkerIsStoppedAndItsStretchReadAgain() async throws {
+        let folder = try TemporaryFolder()
+        let tried = folder.file("tried")
+        let worker = try worker("""
+            if [ ! -e '\(tried.path)' ]; then touch '\(tried.path)'; exec sleep 60; fi
+            echo '\(frame)'
+            """, in: folder)
+        let start = Date()
+        let frames = try await read(with: worker, stallLimit: 0.6)
+        #expect(frames.map(\.time) == [1])
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+
+    @Test func aWorkerThatStallsTwiceFailsTheSearch() async throws {
+        let folder = try TemporaryFolder()
+        let worker = try worker("echo '\(frame)'\nexec sleep 60", in: folder)
+        await #expect {
+            _ = try await read(with: worker, stallLimit: 0.6)
+        } throws: { error in
+            guard case let TextFinderError.failed(message) = error else { return false }
+            return message.contains("stopped responding twice")
+        }
+    }
+
+    // Many more workers than Swift has shared threads, each with far more to say than a pipe holds, on both outputs.
+    @Test func chattyWorkersDontStarveEachOther() async throws {
+        let folder = try TemporaryFolder()
+        let worker = try worker("""
+            yes 'something went a little wrong' | head -n 20000 >&2
+            yes '\(frame)' | head -n 2000
+            """, in: folder)
+        let count = 3 * ProcessInfo.processInfo.activeProcessorCount
+        let read = try await withThrowingTaskGroup(of: Int.self) { group in
+            for _ in 0..<count {
+                group.addTask { try await self.read(with: worker, stallLimit: 20).count }
+            }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(read == Array(repeating: 2000, count: count))
+    }
+
+    // A failed warm-up is only logged, so a broken one would go unnoticed without this.
+    @Test func theWarmUpWorkerReadsAndExits() throws {
+        let process = Process()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = ["--find-text", "--warm-up"]
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+    }
+
+    // What a failing worker says on its error output is what the search reports.
+    @Test func aFailingWorkersMessageIsKept() async throws {
+        let folder = try TemporaryFolder()
+        let worker = try worker("yes 'noise' | head -n 20000 >&2\necho 'The file is damaged.' >&2\nexit 1", in: folder)
+        await #expect {
+            _ = try await read(with: worker)
+        } throws: { error in
+            guard case let TextFinderError.failed(message) = error else { return false }
+            return message.hasSuffix("The file is damaged.")
+        }
+    }
+}
+
 @MainActor
 @Suite struct RedactSwitchTests {
     @Test func turningRedactionOffKeepsTheListButRedactsNothing() {

@@ -55,7 +55,10 @@ whenever the picture changes a lot, and quickly in the frames between. Vision mi
 careful reading splits a frame more than 800 pixels across or high into overlapping tiles, each at most 800 pixels or
 half its longer side. Every reading reads again only the parts of the frame that changed since they were last read, and
 what it found counts as still there for as long as the pixels under it stay the same. Then the frames where text went
-missing are read again carefully, around where it was seen, until nothing new turns up. The places are kept per text in
+missing are read again carefully, around where it was seen, until nothing new turns up. A worker that fails, or writes
+nothing for a minute (five while recording), is stopped and its chunk read again once. If that one stalls too, the
+search stops with a message rather than waiting forever. The first search after the app moves to a new place starts with
+one worker alone for a minute or more, while Vision prepares its models. The places are kept per text in
 `~/Library/Caches/Screen Stitch/Redactions`, so a relaunch doesn't search again. The cache key includes a version
 number, and a clip is searched again if its file changes. Rotated video isn't searched, and combining stops with a
 message. Only clips where text was found are rewritten, using AVFoundation. A box stays up through frames where its text

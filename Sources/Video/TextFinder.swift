@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CoreText
 import Vision
 
 // Where a piece of hidden text was seen as it moved through a clip. Boxes are fractions of the frame, measured from its
@@ -370,6 +371,7 @@ final class SearchControl: @unchecked Sendable {
     private var workers: [ObjectIdentifier: Process] = [:]
 
     var isStopped: Bool { lock.withLock { stopped } }
+    var isBackground: Bool { lock.withLock { background } }
 
     func stop() {
         let running: [Process] = lock.withLock {
@@ -411,12 +413,14 @@ enum TextFinderError: LocalizedError {
     case noVideo
     case rotated
     case failed(String)
+    case stalled
 
     var errorDescription: String? {
         switch self {
         case .noVideo: "It has no video to read."
         case .rotated: "It's rotated, and Screen Stitch can't find text in rotated video yet."
         case let .failed(message): message
+        case .stalled: "Text recognition stopped responding."
         }
     }
 }
@@ -436,7 +440,7 @@ enum TextFinder {
     // The program that reads frames, run as several workers with --find-text, since Vision reads one frame at a time in
     // each process.
     nonisolated(unsafe) static var worker = Bundle.main.executableURL!
-    // Told when a worker fails and its stretch is read again, for the Export Log.
+    // Told when a worker fails or stalls, for the Export Log.
     nonisolated(unsafe) static var onRetry: (@Sendable (String) -> Void)?
 
     static var workerCount: Int {
@@ -450,6 +454,7 @@ enum TextFinder {
         let transform = try await track.load(.preferredTransform)
         guard transform.a == 1, transform.d == 1, transform.b == 0, transform.c == 0 else { throw TextFinderError.rotated }
         let duration = try await asset.load(.duration).seconds
+        try await warmUp(control: control)
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         // The first pass is most of the work. The careful re-reading only reads the frames it has to.
         let reporter = ProgressReporter { progress(0.8 * $0) }
@@ -528,21 +533,81 @@ enum TextFinder {
         return groups
     }
 
-    // A worker that fails is run once more, since something outside the app can end one, and its stretch reads the same
-    // either way.
-    private static func read(_ url: URL, from start: Double, to end: Double, pass: Pass, texts: [String],
-                             only: [Double: CGRect]? = nil, control: SearchControl,
-                             onFrame: @escaping @Sendable (Double) -> Void) async throws -> [TextTracker.Frame] {
+    // Vision compiles its models for the Neural Engine the first time the app runs from a new place, for one process at
+    // a time. One worker does it first, so the rest don't queue for minutes in silence.
+    private static func warmUp(control: SearchControl) async throws {
+        guard !warm.isSet else { return }
+        let process = Process()
+        process.executableURL = worker
+        process.arguments = ["--find-text", "--warm-up"]
+        let errors = Pipe()
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = errors
+        process.standardInput = FileHandle.nullDevice
+        let exit = ExitStatus()
+        process.terminationHandler = { exit.finish($0) }
+        guard !control.isStopped else { throw CancellationError() }
+        try process.run()
+        control.add(process)
+        defer {
+            control.remove(process)
+            if process.isRunning {
+                process.terminate()
+            }
+        }
+        let errorText = Drain(errors.fileHandleForReading)
+        let pid = process.processIdentifier
+        let limit = Task.detached {
+            try? await Task.sleep(for: .seconds(warmUpLimit))
+            if !Task.isCancelled { kill(pid, SIGKILL) }
+        }
+        let ending = await exit.wait()
+        limit.cancel()
+        if control.isStopped { throw CancellationError() }
+        guard ending == "exit 0" else {
+            // The search can still go ahead, with each worker compiling for itself.
+            let message = String(decoding: await errorText.wait(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            onRetry?("Couldn't get text recognition ready (\(message.isEmpty ? ending : message)). Searching anyway.")
+            return
+        }
+        warm.set()
+    }
+
+    private static let warm = CancelFlag()
+    static let warmUpLimit = 600.0
+
+    // A worker that fails or stalls is run once more, since something outside the app can end one, and its stretch
+    // reads the same either way. A second stall fails the search rather than waiting on it forever.
+    static func read(_ url: URL, from start: Double, to end: Double, pass: Pass, texts: [String],
+                     only: [Double: CGRect]? = nil, control: SearchControl, worker: URL = worker, stallLimit: Double = stallLimit,
+                     onFrame: @escaping @Sendable (Double) -> Void) async throws -> [TextTracker.Frame] {
+        let once = {
+            try await readOnce(url, from: start, to: end, pass: pass, texts: texts, only: only, control: control, worker: worker,
+                               stallLimit: stallLimit, onFrame: onFrame)
+        }
+        let stretch = String(format: "%.0f–%.0f s", start, min(end, 1e6))
+        let message: String
         do {
-            return try await readOnce(url, from: start, to: end, pass: pass, texts: texts, only: only, control: control, onFrame: onFrame)
-        } catch let TextFinderError.failed(message) {
-            onRetry?(String(format: "%@ Reading %.0f–%.0f s of “%@” again.", message, start, min(end, 1e6), url.lastPathComponent))
-            return try await readOnce(url, from: start, to: end, pass: pass, texts: texts, only: only, control: control, onFrame: onFrame)
+            return try await once()
+        } catch TextFinderError.stalled {
+            message = "Text recognition stopped responding."
+        } catch let TextFinderError.failed(failure) {
+            message = failure
+        }
+        onRetry?("\(message) Reading \(stretch) of “\(url.lastPathComponent)” again.")
+        do {
+            return try await once()
+        } catch TextFinderError.stalled {
+            throw TextFinderError.failed("Text recognition stopped responding twice while reading \(stretch).")
         }
     }
 
+    // How long a worker can go without writing a line before it counts as stuck. Each line is a frame, and a frame
+    // takes a second or two at most.
+    static let stallLimit = 60.0
+
     private static func readOnce(_ url: URL, from start: Double, to end: Double, pass: Pass, texts: [String],
-                                 only: [Double: CGRect]?, control: SearchControl,
+                                 only: [Double: CGRect]?, control: SearchControl, worker: URL, stallLimit: Double,
                                  onFrame: @escaping @Sendable (Double) -> Void) async throws -> [TextTracker.Frame] {
         var arguments = ["--find-text", url.path, pass.rawValue, "\(start)", "\(end)"]
         var timesFile: URL?
@@ -575,29 +640,89 @@ enum TextFinder {
             }
         }
         // Read while it runs, so a worker with a lot to say can't fill the pipe and stall.
-        let errorText = Task.detached { errors.fileHandleForReading.readDataToEndOfFile() }
+        let errorText = Drain(errors.fileHandleForReading)
+        let lines = Counter()
+        let stalled = CancelFlag()
+        let pid = process.processIdentifier
+        let watchdog = Task.detached {
+            let tick = stallLimit / 12
+            var seen = 0, quiet = 0.0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(tick))
+                let count = lines.count
+                // Workers in the background band run several times slower, so they get five times as long.
+                quiet = count == seen ? quiet + (control.isBackground ? tick / 5 : tick) : 0
+                seen = count
+                if quiet >= stallLimit, !Task.isCancelled {
+                    stalled.set()
+                    kill(pid, SIGKILL)
+                    return
+                }
+            }
+        }
+        defer { watchdog.cancel() }
 
         var frames: [TextTracker.Frame] = []
         let decoder = JSONDecoder()
         for try await line in output.fileHandleForReading.bytes.lines {
             if control.isStopped { throw CancellationError() }
+            _ = lines.increment()
             let frame = try decoder.decode(TextTracker.Frame.self, from: Data(line.utf8))
             frames.append(frame)
             onFrame(frame.time)
         }
         let ending = await exit.wait()
+        watchdog.cancel()
         if control.isStopped { throw CancellationError() }
+        if stalled.isSet { throw TextFinderError.stalled }
         guard ending == "exit 0" else {
-            let message = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = String(decoding: await errorText.wait(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw TextFinderError.failed(message.isEmpty ? "Text recognition stopped unexpectedly. (Details for support: \(ending).)" : message)
         }
         return frames
     }
 
+    // Black text on white, IOSurface-backed like a decoded frame.
+    private static func warmUpImage() throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
+        guard CVPixelBufferCreate(nil, 320, 64, kCVPixelFormatType_32BGRA, attributes, &buffer) == kCVReturnSuccess, let buffer,
+              CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { throw CocoaError(.fileWriteUnknown) }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: 320, height: 64, bitsPerComponent: 8,
+                                      bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { throw CocoaError(.fileWriteUnknown) }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 320, height: 64))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 28, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "Order 4242 0123", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
+        ]))
+        context.textPosition = CGPoint(x: 12, y: 20)
+        CTLineDraw(line, context)
+        return buffer
+    }
+
     // A worker: reads its stretch of the video and prints each frame's findings as a line of JSON. Each line of the
     // times file is a frame's time and the part to read, as fractions of the frame: x, y, width and height.
     // --find-text <video> <careful|sampled> <start> <end> [--times <file>] -- <text>...
+    // --find-text --warm-up reads a line of text both ways and exits, so Vision compiles its models for this copy of
+    // the app.
     static func runAsWorker(_ arguments: [String]) -> Never {
+        if arguments == ["--warm-up"] {
+            do {
+                let buffer = try warmUpImage()
+                for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
+                    _ = try recognize(["0"], in: buffer, level: level)
+                }
+                exit(0)
+            } catch {
+                FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+        }
         guard arguments.count >= 5, let pass = Pass(rawValue: arguments[1]), let start = Double(arguments[2]),
               let end = Double(arguments[3]), let separator = arguments.firstIndex(of: "--") else {
             FileHandle.standardError.write(Data("usage: --find-text <video> <careful|sampled> <start> <end> [--times <file>] -- <text>...\n".utf8))
@@ -1214,10 +1339,42 @@ private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
 
+    var count: Int { lock.withLock { value } }
+
     func increment() -> Int {
         lock.withLock {
             value += 1
             return value
+        }
+    }
+}
+
+// Collects all a pipe carries until it closes, on a GCD thread, since blocking one of Swift's few shared threads per
+// worker can leave none to read the workers' findings.
+private final class Drain: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: Data?
+    private var waiting: CheckedContinuation<Data, Never>?
+
+    init(_ handle: FileHandle) {
+        DispatchQueue.global(qos: .utility).async {
+            let data = handle.readDataToEndOfFile()
+            let waiting: CheckedContinuation<Data, Never>? = self.lock.withLock {
+                self.data = data
+                defer { self.waiting = nil }
+                return self.waiting
+            }
+            waiting?.resume(returning: data)
+        }
+    }
+
+    func wait() async -> Data {
+        await withCheckedContinuation { continuation in
+            let data: Data? = lock.withLock {
+                if self.data == nil { self.waiting = continuation }
+                return self.data
+            }
+            if let data { continuation.resume(returning: data) }
         }
     }
 }
