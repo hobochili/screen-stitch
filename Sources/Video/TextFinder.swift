@@ -469,9 +469,9 @@ enum TextFinder {
         let duration = try await asset.load(.duration).seconds
         try await warmUp(control: control)
         let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
-        // The first pass is most of the work. The careful re-reading only reads the frames it has to.
-        let reporter = ProgressReporter { progress(0.8 * $0) }
-        let rereadReporter = ProgressReporter { progress(0.8 + 0.2 * $0) }
+        // Shares of the bar follow measured time: on a 9½-minute recording the re-reading takes about 45% of the search.
+        let reporter = ProgressReporter { progress(0.64 * $0) }
+        let rereadReporter = ProgressReporter { progress(0.64 + 0.36 * $0) }
 
         // Chunks are handed out as workers free up, so a busy stretch doesn't hold up the rest.
         let chunkLength = min(20, max(2, duration / Double(workerCount)))
@@ -606,6 +606,7 @@ enum TextFinder {
 
     private static let warm = CancelFlag()
     static let warmUpLimit = 600.0
+    static var isWarm: Bool { warm.isSet }
 
     // A worker that fails or stalls is run once more, since something outside the app can end one, and its stretch
     // reads the same either way. A second stall fails the search rather than waiting on it forever.

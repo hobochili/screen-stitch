@@ -159,16 +159,20 @@ see what was under it. Your original recordings are unchanged, so share only the
 The sheet lists your text with a checkbox on each. A checked entry is redacted, and the status beside it says how often
 it was found. Uncheck an entry to stop redacting it for now, or click ⓧ (**Stop Redacting**) to remove it. Screen Stitch
 remembers the list between sessions. While anything is redacted, a line under the list header says what, for example
-"Redacting 9611 and 9820 · Looking through clip 2 of 5…". Click it to reopen the sheet. Before you have any clips, the
-line is in the bottom bar.
+"Redacting 9611 and 9820 · Looking through clip 2 of 5… 40%". Click it to reopen the sheet. Before you have any clips,
+the line is in the bottom bar.
 
-The switch at the top right of the sheet turns redaction on or off. Off keeps your list but redacts nothing, and the
-list turns grey. **Clear List…** at the bottom left removes every entry, after asking first.
+Text that isn't found isn't covered. When that happens, the status turns orange and the line under the header says "If
+it's in the video, it won't be covered." If you can see the text in a clip, add it again the way it's written there.
+
+The switch at the top right of the sheet turns redaction on or off. Off keeps your list but redacts nothing, the list
+turns grey, and the line under the header says "Redact Text is off (3 saved)" in orange. **Clear List…** at the bottom left removes every entry, after asking first.
 
 The search runs by itself in the background, one clip at a time. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
 the recording's way. Screen Stitch remembers the places it found for each text, so it doesn't search a clip again for text it
-has already searched. A new piece of text is searched for in every clip. A clip with text found shows a redaction icon in its row, and pointing at it says where, for example "Redacts
+has already searched. A new piece of text is searched for in every clip. The first search after installing Screen
+Stitch takes about a minute longer while it gets text recognition ready, and the line says so. A clip with text found shows a redaction icon in its row, and pointing at it says where, for example "Redacts
 “9611” in 3 places". The boxes go into the video you save, not into the clip's file, so **Preview** still shows the
 text.
 
@@ -176,7 +180,8 @@ When you click **Combine & Compress…**, Screen Stitch waits for any search sti
 compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting text in “clip.mov”".
 
 If a clip can't be searched, the list and the bottom bar say "Couldn't search “clip name”". Combining tries the search
-again first. If it still fails, combining stops and the message says to remove the clip or uncheck the text.
+again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
+for example because it's rotated, the message says to remove it from the list.
 
 Before you share the video, click **Check Redactions…** on the saved-video card (or the button on the **Saved** line). A
 sheet shows the saved video and lists every spot where text was redacted, each with a picture of its box. Click one, or
@@ -186,7 +191,11 @@ then **Redact More Text…**, add the text the way it appears, and combine again
 text, so it takes a while. If you add text after saving, the card is replaced by the compact **Saved** line, which says
 "This video doesn't redact “4242”. Combine again to redact it."
 
+If some text wasn't found, the saved-video card says so in orange, and **Check Redactions…** is there even when nothing
+was redacted. Play the video through to check the text really isn't in it before you share.
+
 - Type the text as it appears on screen. Capital letters don't matter.
+- Text that wraps onto a second line is found only one line at a time, so add each line as its own entry.
 - Text needs at least 2 characters. Text under 4 characters matches only as a separate word, so "MN" covers "MN 55407"
   but not the letters inside "column". A letter next to a digit still counts as the edge of a word, so "MN55407" matches.
 - Very small text, such as inside a scaled-down picture of another screen, can't be read reliably, so it may not be

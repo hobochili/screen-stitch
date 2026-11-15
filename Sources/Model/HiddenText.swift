@@ -29,6 +29,15 @@ struct HiddenRecord: Codable, Equatable {
     var places: [HiddenPlace]
 }
 
+// The Redact Text line in the header, in parts, so the search's state stays readable when the names are cut short.
+struct HidingStatus: Equatable {
+    var names: String
+    var detail: String?
+    // What not-found text or a failed search means for the saved video.
+    var note: String?
+    var warns = false
+}
+
 // Looks for hidden text in one clip and keeps what it found, on disk too, so a relaunch doesn't read the clip again.
 @MainActor
 @Observable
@@ -45,6 +54,8 @@ final class TextSearch {
     private(set) var found: [String: [TextTrack]] = [:]
     private(set) var progress = 0.0
     private(set) var failure: String?
+    // Whether Vision is still getting ready, which can take a minute the first time after the app is installed.
+    private(set) var isPreparing = false
     @ObservationIgnored private var wanted: Set<String> = []
     @ObservationIgnored private var runner: Task<Void, Never>?
     // Kept apart from `runner` so views showing a spinner are told when the search ends.
@@ -105,9 +116,21 @@ final class TextSearch {
             guard !missing.isEmpty else { break }
             progress = 0
             let searched = stamp
+            // Only a warm-up that's still going after a couple of seconds is worth a message.
+            let preparing = Task {
+                try await Task.sleep(for: .seconds(2))
+                if isBusy, progress == 0, !TextFinder.isWarm { isPreparing = true }
+            }
+            defer {
+                preparing.cancel()
+                isPreparing = false
+            }
             do {
                 let result = try await TextFinder.find(missing, in: url, progress: { value in
-                    Task { @MainActor in self.progress = value }
+                    Task { @MainActor in
+                        self.progress = value
+                        self.isPreparing = false
+                    }
                 }, control: control)
                 // A file replaced during the search was stopped by `checkFile`, and these results are for the old one.
                 guard !control.isStopped, stamp == searched else { break }
@@ -406,50 +429,86 @@ extension StitchModel {
 
     // How often one entry was found across the clips, or nil before there's anything to say.
     func hiddenTextStatus(_ entry: HiddenTextEntry) -> String? {
+        hiddenTextState(entry)?.text
+    }
+
+    // The entry's status, and whether it shows in the warning style because the text won't be covered.
+    func hiddenTextState(_ entry: HiddenTextEntry) -> (text: String, warns: Bool)? {
         guard redactsText, entry.isOn, !clips.isEmpty else { return nil }
         if clips.contains(where: { textSearches[$0.url]?.found[entry.text] == nil && textSearches[$0.url]?.failure == nil }) {
-            return "Looking…"
+            if let search = searchingClip.flatMap({ textSearches[$0.url] }) {
+                if search.isPreparing { return ("Getting ready…", false) }
+                if search.progress > 0 { return ("Looking… \(Int(search.progress * 100))%", false) }
+            }
+            return ("Looking…", false)
         }
         if let failed = failedSearchClip {
-            return "Couldn't search “\(failed.name)”"
+            return ("Couldn't search “\(failed.name)”", true)
         }
         let counts = clips.map { Self.places(of: textSearches[$0.url]?.found[entry.text] ?? [], duration: $0.duration).count }
         let total = counts.reduce(0, +)
         let inClips = counts.filter { $0 > 0 }.count
         switch total {
-        case 0: return clips.count == 1 ? "Not found in this clip" : "Not found in these clips"
-        case 1: return "Found in 1 place"
-        case 26...: return "Found in \(total) places. Check it isn't redacting more than you want."
+        case 0: return (clips.count == 1 ? "Not found in this clip" : "Not found in these clips", true)
+        case 1: return ("Found in 1 place", false)
+        case 26...: return ("Found in \(total) places. Check it isn't redacting more than you want.", false)
         default:
-            guard clips.count > 1 else { return "Found in \(total) places" }
+            guard clips.count > 1 else { return ("Found in \(total) places", false) }
             let inWhich: String = inClips == 1 ? "1 clip" : "\(inClips) clips"
-            return "Found in \(total) places in \(inWhich)"
+            return ("Found in \(total) places in \(inWhich)", false)
         }
     }
 
-    // The bottom bar's line: what's hidden, then what the search is doing or found.
+    // The header's line: what's redacted, then what the search is doing or found.
     var hidingLine: String? {
+        guard !activeHiddenText.isEmpty, let status = hidingStatus else { return nil }
+        return ([status.names] + (status.detail.map { [$0] } ?? [])).joined(separator: " · ")
+    }
+
+    var hidingStatus: HidingStatus? {
         let texts = activeHiddenText
-        guard !texts.isEmpty else { return nil }
+        guard !texts.isEmpty else {
+            guard !redactsText, !hiddenText.isEmpty else { return nil }
+            return HidingStatus(names: "Redact Text is off (\(hiddenText.count) saved)", warns: true)
+        }
         let names: String = texts.count > 3 ? "\(texts.prefix(2).joined(separator: ", ")), and \(texts.count - 2) more"
             : texts.formatted(.list(type: .and))
-        var line = "Redacting \(names)"
-        guard !clips.isEmpty else { return line }
+        var status = HidingStatus(names: "Redacting \(names)")
+        guard !clips.isEmpty else { return status }
         if let clip = searchingClip ?? clips.first(where: { needsSearch($0) }), let index = clips.firstIndex(of: clip) {
-            line += clips.count == 1 ? " · Looking through the clip…" : " · Looking through clip \(index + 1) of \(clips.count)…"
-            return line + (recording.isCapturing ? " · Slower while recording" : "")
+            let search = textSearches[clip.url]
+            if search?.isPreparing == true {
+                status.detail = "Getting text recognition ready. This happens once and takes about a minute."
+                return status
+            }
+            var detail = clips.count == 1 ? "Looking through the clip…" : "Looking through clip \(index + 1) of \(clips.count)…"
+            if let search, search.isBusy, search.progress > 0 {
+                detail += " \(Int(search.progress * 100))%"
+            }
+            status.detail = detail + (recording.isCapturing ? " · Slower while recording" : "")
+            return status
         }
         if let failed = failedSearchClip {
-            return line + " · Couldn't search “\(failed.name)”"
+            status.detail = "Couldn't search “\(failed.name)”"
+            status.note = "Combine again to try once more."
+            status.warns = true
+            return status
         }
         let total = clips.reduce(0) { $0 + hiddenPlaces(in: $1).count }
-        guard total > 0 else { return line + (clips.count == 1 ? " · Not found in this clip" : " · Not found in these clips") }
-        line += total == 1 ? " · Found in 1 place" : " · Found in \(total) places"
         let missing = texts.filter { text in clips.allSatisfy { (textSearches[$0.url]?.found[text] ?? []).isEmpty } }
-        if !missing.isEmpty {
-            line += " · \(missing.formatted(.list(type: .and))) not found"
+        if total == 0 {
+            status.detail = clips.count == 1 ? "Not found in this clip" : "Not found in these clips"
+        } else {
+            status.detail = total == 1 ? "Found in 1 place" : "Found in \(total) places"
+            if !missing.isEmpty {
+                status.detail! += " · \(missing.formatted(.list(type: .and))) not found"
+            }
         }
-        return line
+        if !missing.isEmpty {
+            status.note = missing.count == 1 ? "If it's in the video, it won't be covered." : "If they're in the video, they won't be covered."
+            status.warns = true
+        }
+        return status
     }
 
     func checkHiddenText(in video: URL) {
@@ -484,6 +543,23 @@ extension StitchModel {
             summary += " " + notFound
         }
         return summary + (count == 1 ? " Check it before you share." : " Check them before you share.")
+    }
+
+    // What the saved video's not-found text means, in the warning style under its summary.
+    func missingNote(for video: URL) -> String? {
+        guard let record = hiddenRecord(for: video) else { return nil }
+        let missing = record.texts.filter { text in !record.places.contains { $0.text == text } }
+        guard !missing.isEmpty else { return nil }
+        return missing.count == 1 ? "If it's in the video, it isn't covered. Play the video to check before you share."
+            : "If they're in the video, they aren't covered. Play the video to check before you share."
+    }
+
+    // Why an export stopped when a clip couldn't be searched. Most failures don't happen twice, so it leads with
+    // trying again.
+    static func searchFailureMessage(clip: String, reason: String) -> String {
+        let lasting = [TextFinderError.noVideo, .rotated].compactMap(\.errorDescription).contains(reason)
+        let next = lasting ? "Remove the clip from the list, then combine again." : "Combine again to try once more."
+        return "Couldn't look for text in “\(clip)”. \(reason) \(next)"
     }
 
     // Text checked since the video was made, which it doesn't hide.

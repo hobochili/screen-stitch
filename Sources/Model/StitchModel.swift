@@ -1213,7 +1213,9 @@ final class StitchModel {
         export.coverStop = stop
         let texts = export.texts
         let clips = export.clips
-        let searchShare = clips.contains { needsSearch($0, for: texts) } ? 0.4 : 0
+        let searchSeconds = clips.filter { needsSearch($0, for: texts) }.reduce(0) { $0 + $1.duration }
+        let searchShare = Export.shares(searching: searchSeconds, redacting: export.clips.reduce(0) { $0 + $1.duration },
+                                        total: export.duration).search
         Task {
             var covered: [UUID: Clip] = [:]
             var redacting: String?
@@ -1226,7 +1228,9 @@ final class StitchModel {
                     let searching = clips.first { textSearches[$0.url]?.isBusy == true }
                     let current = searching.map { (textSearches[$0.url]?.progress ?? 0) * $0.duration } ?? 0
                     export.progress = searchShare * min(max((total - left + current) / total, 0), 1)
-                    if let searching, let index = clips.firstIndex(of: searching) {
+                    if let searching, textSearches[searching.url]?.isPreparing == true {
+                        setStage(export, "Getting text recognition ready, once, for about a minute")
+                    } else if let searching, let index = clips.firstIndex(of: searching) {
                         setStage(export, clips.count == 1 ? "Looking through the clip" : "Looking through clip \(index + 1) of \(clips.count)")
                     } else {
                         setStage(export, "Waiting to look for text")
@@ -1235,7 +1239,7 @@ final class StitchModel {
                 }
                 if export.cancelled { throw CancellationError() }
                 if let failed = clips.first(where: { textSearches[$0.url]?.failure != nil }), let reason = textSearches[failed.url]?.failure {
-                    throw ProbeError("Couldn't look for text in “\(failed.name)”. \(reason) Remove the clip from the list, or uncheck the text to redact, then combine again.")
+                    throw ProbeError(Self.searchFailureMessage(clip: failed.name, reason: reason))
                 }
                 var tracks: [UUID: [TextTrack]] = [:]
                 for clip in clips {
@@ -1246,8 +1250,10 @@ final class StitchModel {
                 }
                 export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, size: export.size)
 
-                let coverShare = tracks.isEmpty ? 0 : 0.2
                 let coverTotal = max(clips.filter { tracks[$0.id] != nil }.reduce(0) { $0 + $1.duration }, 0.001)
+                // Split what's left of the bar now that it's known which clips need a covered copy.
+                let rest = Export.shares(searching: 0, redacting: tracks.isEmpty ? 0 : coverTotal, total: export.duration).cover
+                let coverShare = (1 - searchShare) * rest
                 var done = 0.0
                 for clip in clips {
                     guard let found = tracks[clip.id] else { continue }

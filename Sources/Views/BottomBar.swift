@@ -120,20 +120,33 @@ struct BottomBar: View {
 }
 
 // What the Redact Text list is redacting, and how the search is going. The icon is in the accent color, so a list
-// remembered from an earlier session is hard to miss.
+// remembered from an earlier session is hard to miss. The search's state keeps its room when the names are cut short.
 struct HidingTextLine: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
-        if let line = model.hidingLine {
+        if let status = model.hidingStatus {
             Button { model.showsHideTextList = true } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "text.redaction")
-                        .foregroundStyle(Color.accentColor)
-                    Text(verbatim: line)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Image(systemName: status.warns ? "exclamationmark.triangle.fill" : "text.redaction")
+                            .foregroundStyle(status.warns ? Color.orange : Color.accentColor)
+                        Text(verbatim: status.names)
+                            .foregroundStyle(status.detail == nil && status.warns ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let detail = status.detail {
+                            Text(verbatim: "· \(detail)")
+                                .foregroundStyle(status.warns ? .primary : .secondary)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
+                    }
+                    if let note = status.note {
+                        Text(verbatim: note)
+                            .foregroundStyle(.orange)
+                            .padding(.leading, 22)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -183,7 +196,7 @@ struct SavedVideosLine: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([video]) }
                     Button("Open") { NSWorkspace.shared.open(video) }
                     ShareLink(item: video) { Text("Share…") }
-                    if model.hiddenRecord(for: video)?.places.isEmpty == false {
+                    if model.hiddenRecord(for: video)?.texts.isEmpty == false {
                         Button("Check Redactions…") { model.checkHiddenText(in: video) }
                     }
                 }
@@ -249,15 +262,20 @@ struct StatusView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
+                    if let note = model.missingNote(for: output) {
+                        Label(note, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                    }
                     // Checking hidden text is the next step until it's been done. Sharing isn't held back.
-                    let needsCheck = model.hiddenRecord(for: output)?.places.isEmpty == false
-                        && !model.checkedVideos.contains(output.standardizedFileURL)
+                    let redacts = model.hiddenRecord(for: output)?.texts.isEmpty == false
+                    let needsCheck = redacts && !model.checkedVideos.contains(output.standardizedFileURL)
                     HStack(spacing: 8) {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
                         Button("Open") { NSWorkspace.shared.open(output) }
                         ShareLink(item: output) { Text("Share…") }
                         Spacer(minLength: 16)
-                        if model.hiddenRecord(for: output)?.places.isEmpty == false {
+                        if redacts {
                             if needsCheck {
                                 Button("Check Redactions…") { model.checkHiddenText(in: output) }
                                     .buttonStyle(.borderedProminent)

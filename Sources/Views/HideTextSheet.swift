@@ -13,7 +13,8 @@ struct HideTextListSheet: View {
         // Return adds what's typed, and closes the sheet once the field is empty.
         let addKey: KeyboardShortcut? = canAdd ? KeyboardShortcut.defaultAction : nil
         let doneKey: KeyboardShortcut? = canAdd ? nil : KeyboardShortcut.defaultAction
-        let hint: String = !lines.isEmpty && !canAdd ? "Type at least 2 characters." : "Type it as it appears on screen. Capital letters don't matter."
+        let hint: String = !lines.isEmpty && !canAdd ? "Type at least 2 characters."
+            : "Type it as it appears on screen. Capital letters don't matter. If it wraps onto two lines, add each line."
         let add = {
             if model.addHiddenText(model.hiddenTextDraft) == nil {
                 model.hiddenTextDraft = ""
@@ -24,12 +25,14 @@ struct HideTextListSheet: View {
                 Text("Redact Text in the Video")
                     .font(.headline)
                 Spacer()
-                Toggle("Redact Text", isOn: $model.redactsText)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .help(model.redactsText ? "Turn off to keep the list but stop redacting" : "Turn on to redact the checked text")
+                Toggle(isOn: $model.redactsText) {
+                    Text(model.redactsText ? "On" : "Off")
+                        .foregroundStyle(.secondary)
+                }
+                .toggleStyle(.switch)
+                .help(model.redactsText ? "Turn off to keep the list but stop redacting" : "Turn on to redact the checked text")
             }
-            Text("Type text to redact from the video, such as the last four digits of a card. A black box covers it everywhere it appears, in every clip. You can't remove the boxes from the saved video.")
+            Text("Type text to redact from the video, such as the last four digits of a card. Screen Stitch looks for it in every clip and covers each place it finds with a black box. You can't remove the boxes from the saved video.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
@@ -57,9 +60,16 @@ struct HideTextListSheet: View {
                 .disabled(!model.redactsText)
                 Text(model.redactsText
                     ? "Screen Stitch remembers this list. Uncheck text to stop redacting it for now."
-                    : "Redact Text is off. Your list is kept for next time.")
+                    : "Redact Text is off, so nothing is covered. Your list is kept for next time.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(model.redactsText ? .secondary : .primary)
+                if model.failedSearchClip == nil, model.hiddenText.contains(where: { model.hiddenTextState($0)?.warns == true }) {
+                    Label("Text that isn't found won't be covered. If you can see it in a clip, add it the way it's written there.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             HStack {
                 if !model.hiddenText.isEmpty {
@@ -93,10 +103,10 @@ struct HiddenTextEntryRow: View {
             }
             .toggleStyle(.checkbox)
             Spacer(minLength: 8)
-            if let status = model.hiddenTextStatus(entry) {
-                Text(verbatim: status)
+            if let status = model.hiddenTextState(entry) {
+                Text(verbatim: status.text)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(status.warns ? Color.orange : Color.secondary)
                     .multilineTextAlignment(.trailing)
             }
             Button {
@@ -121,7 +131,7 @@ struct HiddenTextReviewSheet: View {
         @Bindable var review = review
         let places = review.places
         let missing = review.record.texts.filter { text in !places.contains { $0.text == text } }
-        let count: String = places.count == 1 ? "Redacted in 1 place" : "Redacted in \(places.count) places"
+        let count: String = places.isEmpty ? "Nothing was redacted" : places.count == 1 ? "Redacted in 1 place" : "Redacted in \(places.count) places"
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 PlainPlayer(player: review.player, outline: review.outline)
@@ -182,9 +192,9 @@ struct HiddenTextReviewSheet: View {
                     }
                     .listStyle(.bordered(alternatesRowBackgrounds: false))
                     ForEach(missing, id: \.self) { text in
-                        Text(verbatim: "\(text) wasn't found in this video.")
+                        Label("\(text) wasn't found, so it isn't covered.", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.orange)
                     }
                     Button("Still see something?") { review.showsHelp = true }
                         .linkButton()
@@ -208,7 +218,8 @@ struct HiddenTextReviewSheet: View {
             }
             Divider()
             HStack {
-                Text("Look at each place to check that its black box covers all of the text. Play it to watch it move.")
+                Text(places.isEmpty ? "Play the video to check that none of the text shows."
+                    : "Look at each place to check that its black box covers all of the text. Play it to watch it move.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { model.closeHiddenTextReview() }

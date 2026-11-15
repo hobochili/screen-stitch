@@ -52,6 +52,14 @@ final class Export: Identifiable {
         self.session = session
     }
 
+    // Each stage's share of the progress bar, from the seconds of work per second of video measured on a 9½-minute
+    // recording: 0.24 to search, 0.14 to write a covered copy and 0.053 for FFmpeg.
+    static func shares(searching: Double, redacting: Double, total: Double) -> (search: Double, cover: Double) {
+        let search = 0.24 * searching, cover = 0.14 * redacting, compress = 0.053 * max(total, 0.001)
+        let sum = search + cover + compress
+        return (search / sum, cover / sum)
+    }
+
     var name: String { output.lastPathComponent }
     var clips: [Clip] { items.compactMap(\.clip) }
     var duration: Double { items.reduce(0) { $0 + ($1.clip?.duration ?? $1.card?.duration ?? 0) } }

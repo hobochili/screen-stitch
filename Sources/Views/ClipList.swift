@@ -82,7 +82,7 @@ struct HideTextButton: View {
                 Label("Redact Text…", systemImage: "text.redaction")
             }
             .fixedSize()
-            .help("Redact text, such as card digits, everywhere it appears in the video")
+            .help("Find text, such as card digits, and cover it in the video")
         } else {
             Button { model.showsHideTextList = true } label: {
                 Label("Redact Text…", systemImage: "text.redaction")
