@@ -102,6 +102,14 @@ struct TextTrack: Hashable, Sendable, Codable {
         return steady
     }
 
+    // Whether `time` falls between two readings close enough together to be the same showing of the text, so a frame
+    // that a fade or highlight made unreadable between them still gets its box.
+    func isBetweenCloseReadings(at time: Double) -> Bool {
+        guard time > sightings[0].time, time < sightings[sightings.count - 1].time else { return false }
+        let after = sightings.partitionIndex { $0.time > time }
+        return sightings[after].time - sightings[after - 1].time <= TextTracker.maxGap
+    }
+
     // Whether the text was read in the frame at this time, rather than its box being held or carried along.
     func isSighted(at time: Double) -> Bool {
         let index = sightings.partitionIndex { $0.time >= time - 0.0005 }
@@ -436,6 +444,11 @@ enum TextFinder {
 
     static let carefulInterval = 0.5
     static let changeInterval = 0.15
+    static let wholeInterval = 5.0
+    // A quickly read frame showing longer than this is read again carefully.
+    static let stillGap = 0.25
+    static let rounds = 6
+    static let rereadGroup = 12
 
     // The program that reads frames, run as several workers with --find-text, since Vision reads one frame at a time in
     // each process.
@@ -482,25 +495,41 @@ enum TextFinder {
             return try await group.reduce(into: []) { $0 += $1 }.sorted { $0.time < $1.time }
         }
 
+        let still = stillFrames(frames)
+
         // Each round of careful re-reading can find text that opens new windows to read, so it goes on until a round adds
-        // nothing, or three rounds.
+        // nothing, or `rounds` rounds.
         var readCarefully = Set(frames.filter(\.careful).map(\.time))
-        for round in 0..<3 {
+        for round in 0..<rounds {
             let tracks = texts.flatMap { TextTracker.tracks(for: $0, in: frames) }
-            let recheck = TextTracker.timesToRecheck(tracks, in: frames).subtracting(readCarefully)
+            var recheck = TextTracker.timesToRecheck(tracks, in: frames).subtracting(readCarefully)
+            var areas = TextTracker.areasToRecheck(tracks, at: recheck)
+            if round == 0 {
+                recheck.formUnion(still)
+                for time in still { areas[time] = whole }
+            }
             guard !recheck.isEmpty else { break }
-            let areas = TextTracker.areasToRecheck(tracks, at: recheck)
+            let count = recheck.count, toRead = areas
             let done = Counter()
+            // Small groups handed out as workers free up, so one busy stretch doesn't hold up the round.
+            let groups = split(recheck, size: rereadGroup)
+            let next = Counter()
             let reread = try await withThrowingTaskGroup(of: [TextTracker.Frame].self) { group in
-                for times in split(recheck, into: workerCount) {
+                for _ in 0..<min(workerCount, groups.count) {
                     group.addTask {
-                        try await read(url, from: times[0], to: times[times.count - 1] + 0.001, pass: .careful, texts: texts,
-                                       only: Dictionary(uniqueKeysWithValues: times.map { ($0, areas[$0] ?? whole) }), control: control) { _ in
-                            // Most rounds stop after the first, so it gets most of the bar, and the bar never stands still.
-                            let shares = [0.8, 0.15, 0.05]
-                            let fraction = shares[..<round].reduce(0, +) + shares[round] * Double(done.increment()) / Double(recheck.count)
-                            rereadReporter.report(part: 0, of: 1, fraction: fraction)
+                        var read: [TextTracker.Frame] = []
+                        while case let index = next.increment() - 1, index < groups.count {
+                            let times = groups[index]
+                            read += try await self.read(url, from: times[0], to: times[times.count - 1] + 0.001, pass: .careful, texts: texts,
+                                                        only: Dictionary(uniqueKeysWithValues: times.map { ($0, toRead[$0] ?? whole) }),
+                                                        control: control) { _ in
+                                // Most rounds stop after the first, so it gets most of the bar, and the bar never stands still.
+                                let share = round == 0 ? 0.8 : 0.2 / Double(rounds - 1)
+                                let before = round == 0 ? 0 : 0.8 + share * Double(round - 1)
+                                rereadReporter.report(part: 0, of: 1, fraction: before + share * Double(done.increment()) / Double(count))
+                            }
                         }
+                        return read
                     }
                 }
                 return try await group.reduce(into: [Double: [TextTracker.Found]]()) { result, frames in
@@ -517,20 +546,22 @@ enum TextFinder {
         return Dictionary(uniqueKeysWithValues: texts.map { ($0, TextTracker.covering(TextTracker.tracks(for: $0, in: frames))) })
     }
 
-    // About the same number of times in each group, without splitting a run of times less than a second apart, since a
-    // worker decodes each run as one stretch.
-    static func split(_ times: Set<Double>, into count: Int) -> [[Double]] {
-        let sorted = times.sorted()
-        let share = max(1, (sorted.count + count - 1) / count)
-        var groups: [[Double]] = []
-        for time in sorted {
-            if let last = groups.last?.last, time - last < 1 || groups[groups.count - 1].count < share {
-                groups[groups.count - 1].append(time)
-            } else {
-                groups.append([time])
+    // A frame that got only a quick reading can stay on screen for any length of time, since recordings skip frames
+    // where nothing moves. Such frames, and the last frame, are read again whole.
+    static func stillFrames(_ frames: [TextTracker.Frame]) -> Set<Double> {
+        var still: Set<Double> = []
+        for (index, frame) in frames.enumerated() {
+            if index == frames.count - 1 || (!frame.careful && frames[index + 1].time - frame.time > stillGap) {
+                still.insert(frame.time)
             }
         }
-        return groups
+        return still
+    }
+
+    // Groups of at most `size` times in order, so the work spreads evenly over the workers.
+    static func split(_ times: Set<Double>, size: Int) -> [[Double]] {
+        let sorted = times.sorted()
+        return stride(from: 0, to: sorted.count, by: size).map { Array(sorted[$0..<min($0 + size, sorted.count)]) }
     }
 
     // Vision compiles its models for the Neural Engine the first time the app runs from a new place, for one process at
@@ -781,6 +812,7 @@ enum TextFinder {
     private static func readStretch(_ asset: AVURLAsset, track: AVAssetTrack, from start: Double, to end: Double, pass: Pass,
                                     texts: [String], only: [Double: CGRect]?, readers: inout (careful: ChangeReader, quick: ChangeReader)?,
                                     onFrame: (TextTracker.Frame) -> Void) throws {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
         let reader = try AVAssetReader(asset: asset)
         // A little wider than the stretch, since times are rounded to the timescale. The checks below keep to it exactly.
         reader.timeRange = CMTimeRange(start: CMTime(seconds: max(start - 0.01, 0), preferredTimescale: 600),
@@ -792,7 +824,9 @@ enum TextFinder {
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
         var lastCareful = -Double.infinity
+        var lastWhole = -Double.infinity
         var lastCarefulLook = FrameLook()
+        var lastCarefulArea = CGRect.null
         var lastCarefulFound: [TextTracker.Found] = []
         var lastQuickLook = FrameLook()
         // A worker has no run loop to empty the autorelease pool, so each frame gets its own, or Vision's and the
@@ -811,9 +845,12 @@ enum TextFinder {
                     readers = (ChangeReader(level: .accurate, tiles: tiles), ChangeReader(level: .fast, tiles: tiles))
                 }
                 guard pass == .sampled else {
-                    if !look.looksLike(lastCarefulLook) {
+                    let area = only?[time] ?? whole
+                    // The last reading counts only if it read at least this frame's area.
+                    if !look.looksLike(lastCarefulLook) || !lastCarefulArea.contains(area) {
                         lastCarefulLook = look
-                        lastCarefulFound = try readers!.careful.read(texts, in: buffer, within: only?[time])
+                        lastCarefulArea = area
+                        lastCarefulFound = try readers!.careful.read(texts, in: buffer, within: area, everything: area == whole)
                     }
                     onFrame(TextTracker.Frame(time: time, found: lastCarefulFound, careful: true))
                     return
@@ -823,7 +860,11 @@ enum TextFinder {
                 } else if time - lastCareful >= carefulInterval || (time - lastCareful >= changeInterval && look.differsMuch(from: lastCarefulLook)) {
                     lastCareful = time
                     lastCarefulLook = look
-                    lastCarefulFound = try readers!.careful.read(texts, in: buffer)
+                    // Reading only what changed can miss text whose change it can't see, so the whole frame is read now
+                    // and then.
+                    let everything = time - lastWhole >= wholeInterval
+                    if everything { lastWhole = time }
+                    lastCarefulFound = try readers!.careful.read(texts, in: buffer, everything: everything)
                     onFrame(TextTracker.Frame(time: time, found: lastCarefulFound, careful: true))
                 } else {
                     var quick: [TextTracker.Found]
@@ -853,9 +894,10 @@ enum TextFinder {
     }
 
     // Each match in the top few readings of each line, so a misreading in the first one doesn't lose the text. With
-    // `tiles`, in pixels from the top left, Vision reads each of those parts of the frame on its own.
+    // `tiles`, in pixels from the top left, Vision reads each of those parts of the frame on its own. `widening` says
+    // which lines cut short by a part's side to read again, all of them without it.
     static func recognize(_ texts: [String], in buffer: CVPixelBuffer, level: VNRequestTextRecognitionLevel,
-                          tiles: [CGRect]? = nil) throws -> [TextTracker.Found] {
+                          tiles: [CGRect]? = nil, widening: ((CGRect) -> Bool)? = nil) throws -> [TextTracker.Found] {
         guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { throw CocoaError(.fileReadUnknown) }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let width = Double(CVPixelBufferGetWidth(buffer)), height = Double(CVPixelBufferGetHeight(buffer))
@@ -863,41 +905,92 @@ enum TextFinder {
         var found: [TextTracker.Found] = []
         // Tiles need a BGRA frame.
         let whole = CGRect(x: 0, y: 0, width: width, height: height)
-        for tile in frame == nil ? [whole] : tiles ?? [whole] {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = level
-            request.usesLanguageCorrection = false
-            if let frame, tile != whole {
-                try VNImageRequestHandler(cvPixelBuffer: try frame.crop(tile)).perform([request])
-            } else {
-                try VNImageRequestHandler(cvPixelBuffer: buffer).perform([request])
-            }
-            var read: [TextTracker.Found] = []
-            for observation in request.results ?? [] {
-                for candidate in observation.topCandidates(3) {
-                    for text in texts {
-                        for (range, missing) in matches(of: text, in: candidate.string) {
-                            // Text read without a box of its own gets its whole line's.
-                            let within = (try? candidate.boundingBox(for: range))??.boundingBox ?? observation.boundingBox
-                            var box = CGRect(x: (tile.minX + within.minX * tile.width) / width,
-                                             y: (tile.minY + (1 - within.maxY) * tile.height) / height,
-                                             width: within.width * tile.width / width, height: within.height * tile.height / height)
-                            let character = box.width / Double(max(text.count - missing, 1))
-                            // A reading a character short may have dropped one that's still visible, on either side.
-                            if missing > 0 {
-                                box = box.insetBy(dx: -character * Double(missing), dy: 0)
+        var parts = frame == nil ? [whole] : tiles ?? [whole]
+        var wholeLines: [CGRect] = []
+        let targets = texts.map(Target.init)
+        // A line that runs off the side of a part may be cut short, so the band it's on is read again, wider, until no
+        // line is cut or the band spans the frame.
+        for _ in 0..<4 where !parts.isEmpty {
+            var cut: [(line: CGRect, part: CGRect, left: Bool, right: Bool)] = []
+            for part in parts {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = level
+                request.usesLanguageCorrection = false
+                if let frame, part != whole {
+                    try VNImageRequestHandler(cvPixelBuffer: try frame.crop(part)).perform([request])
+                } else {
+                    try VNImageRequestHandler(cvPixelBuffer: buffer).perform([request])
+                }
+                var read: [TextTracker.Found] = []
+                for observation in request.results ?? [] {
+                    let box = observation.boundingBox
+                    let line = CGRect(x: part.minX + box.minX * part.width, y: part.minY + (1 - box.maxY) * part.height,
+                                      width: box.width * part.width, height: box.height * part.height)
+                    // A letter the side cuts through may go unread, so a line starting within a letter of the side
+                    // counts as cut.
+                    let margin = max(4, line.height)
+                    let left = part.minX > 0 && line.minX - part.minX < margin
+                    let right = part.maxX < width && part.maxX - line.maxX < margin
+                    if !left && !right {
+                        wholeLines.append(line)
+                    } else if widening?(line) ?? true {
+                        cut.append((line, part, left, right))
+                    }
+                    for candidate in observation.topCandidates(3) {
+                        let prepared = Line(candidate.string)
+                        for target in targets {
+                            let text = target.text
+                            for (range, missing) in matches(of: target, in: prepared) {
+                                // Text read without a box of its own gets its whole line's.
+                                let within = (try? candidate.boundingBox(for: range))??.boundingBox ?? box
+                                var box = CGRect(x: (part.minX + within.minX * part.width) / width,
+                                                 y: (part.minY + (1 - within.maxY) * part.height) / height,
+                                                 width: within.width * part.width / width, height: within.height * part.height / height)
+                                let character = box.width / Double(max(text.count - missing, 1))
+                                // A reading a character short may have dropped one that's still visible, on either side.
+                                if missing > 0 {
+                                    box = box.insetBy(dx: -character * Double(missing), dy: 0)
+                                }
+                                if let frame {
+                                    box = inked(box, in: frame, sideways: character * Double(missing + 1))
+                                }
+                                read = TextTracker.merge(read, [.init(text: text, box: box)])
                             }
-                            if let frame {
-                                box = inked(box, in: frame, sideways: character * Double(missing + 1))
-                            }
-                            read = TextTracker.merge(read, [.init(text: text, box: box)])
                         }
                     }
                 }
+                found = TextTracker.joined(found, read)
             }
-            found = TextTracker.joined(found, read)
+            parts = widened(cut.filter { cut in
+                // A line read whole in another part needs no more.
+                !wholeLines.contains { line in
+                    line.minX <= cut.line.minX + 2 && line.maxX >= cut.line.maxX - 2
+                        && min(line.maxY, cut.line.maxY) - max(line.minY, cut.line.minY) > min(line.height, cut.line.height) / 2
+                }
+            }, width: width, height: height)
         }
         return found
+    }
+
+    // The bands to read again around lines cut by the side of a part: the part's width and `largestRead` further on
+    // each side a line was cut, and a line's height above and below. Bands that overlap are read as one.
+    private static func widened(_ cut: [(line: CGRect, part: CGRect, left: Bool, right: Bool)], width: Double,
+                                height: Double) -> [CGRect] {
+        var bands: [CGRect] = []
+        for (line, part, left, right) in cut {
+            let minX = max(0, left ? part.minX - Double(largestRead) : part.minX)
+            let maxX = min(width, right ? part.maxX + Double(largestRead) : part.maxX)
+            let minY = max(0, line.minY - line.height), maxY = min(height, line.maxY + line.height)
+            // Each starts on a multiple of 4 pixels, as tiles do.
+            let x = Double(Int(minX) / 4 * 4)
+            var band = CGRect(x: x, y: minY.rounded(.down), width: maxX - x, height: (maxY - minY).rounded(.up)).intersection(
+                CGRect(x: 0, y: 0, width: width, height: height))
+            while let index = bands.firstIndex(where: { $0.intersects(band) }) {
+                band = band.union(bands.remove(at: index))
+            }
+            bands.append(band)
+        }
+        return bands
     }
 
     // Vision misses text under about 1% of the picture's longer side, so a frame is read in tiles no longer than
@@ -958,51 +1051,139 @@ enum TextFinder {
                       height: Double(y1 - y0 - top - bottom) / height)
     }
 
-    // Every place `text` appears, ignoring case and look-alikes such as l and 1, plus words of four or more characters one
-    // character off, as when the pointer covers a digit. Each comes with how many characters short of the text it is.
+    // Every place `text` appears, ignoring case, look-alikes such as l and 1, and spaces and punctuation in text of four or
+    // more characters. A word of four or more also matches a character off, as when the pointer covers a digit, and longer
+    // text with spaces or punctuation a character off for every eight. Each match says how many characters short it is.
     static func matches(of text: String, in line: String) -> [(Range<String.Index>, missing: Int)] {
-        let characters = Array(line)
-        let indices = Array(line.indices) + [line.endIndex]
-        let normal = characters.map(normalized)
-        let target = text.map(normalized)
+        matches(of: Target(text), in: Line(line))
+    }
+
+    // A line as read, prepared once for matching against every text.
+    struct Line {
+        let characters: [Character]
+        let indices: [String.Index]
+        let normal: [Character]
+        // 1 for a letter, 2 for a digit, 0 for anything else.
+        let kinds: [UInt8]
+        let compact: [(character: Character, range: Range<Int>)]
+        let compactCharacters: [Character]
+
+        init(_ line: String) {
+            characters = Array(line)
+            indices = Array(line.indices) + [line.endIndex]
+            normal = characters.map(TextFinder.normalized)
+            kinds = characters.map { $0.isLetter ? 1 : $0.isNumber ? 2 : 0 }
+            compact = TextFinder.compacted(characters)
+            compactCharacters = compact.map(\.character)
+        }
+    }
+
+    // Text to find, prepared once for matching against every line.
+    struct Target {
+        let text: String
+        let normal: [Character]
+        let compact: [Character]
+        let punctuated: Bool
+        let marks: Set<Character>
+
+        init(_ text: String) {
+            self.text = text
+            normal = text.map(TextFinder.normalized)
+            compact = TextFinder.compacted(Array(text)).map(\.character)
+            punctuated = text.contains(where: TextFinder.isSeparator)
+            marks = Set(text.filter { TextFinder.marks.contains($0) })
+        }
+    }
+
+    static func matches(of target: Target, in line: Line) -> [(Range<String.Index>, missing: Int)] {
+        let indices = line.indices, normal = line.normal, kinds = line.kinds, wanted = target.normal
         var result: [(Range<String.Index>, missing: Int)] = []
         var covered: [Range<Int>] = []
-        // Text under four characters, such as "MN", matches only where it isn't part of a longer word, or it would cover
-        // pieces of words all over the screen. A letter next to a digit still counts as a word's edge.
-        func separate(_ start: Int, _ end: Int) -> Bool {
-            guard text.count < 4 else { return true }
-            func sameKind(_ a: Character, _ b: Character) -> Bool {
-                (a.isLetter && b.isLetter) || (a.isNumber && b.isNumber)
-            }
-            let first = characters[start], last = characters[end - 1]
-            return (start == 0 || !sameKind(characters[start - 1], first)) && (end == characters.count || !sameKind(characters[end], last))
+        // Whether characters from `start` up to `end` begin and end at a word's edge. A letter next to a digit counts.
+        func isEdge(_ start: Int, _ end: Int) -> Bool {
+            (start == 0 || kinds[start - 1] == 0 || kinds[start - 1] != kinds[start])
+                && (end == kinds.count || kinds[end] == 0 || kinds[end] != kinds[end - 1])
         }
-        if !target.isEmpty, normal.count >= target.count {
+        // Text under four characters, such as "MN", matches only where it isn't part of a longer word, or it would cover
+        // pieces of words all over the screen.
+        if !wanted.isEmpty, normal.count >= wanted.count {
             var i = 0
-            while i <= normal.count - target.count {
-                if Array(normal[i..<(i + target.count)]) == target, separate(i, i + target.count) {
-                    result.append((indices[i]..<indices[i + target.count], 0))
-                    covered.append(i..<(i + target.count))
-                    i += target.count
+            while i <= normal.count - wanted.count {
+                if normal[i] == wanted[0], normal[i..<(i + wanted.count)].elementsEqual(wanted),
+                   wanted.count >= 4 || isEdge(i, i + wanted.count) {
+                    result.append((indices[i]..<indices[i + wanted.count], 0))
+                    covered.append(i..<(i + wanted.count))
+                    i += wanted.count
                 } else {
                     i += 1
                 }
             }
         }
-        guard text.count >= 4, !text.contains(where: \.isWhitespace) else { return result }
+        let compactTarget = target.compact
+        guard compactTarget.count >= 4 else { return result }
+        // The same text with spaces and punctuation between its characters, or run together, as card numbers, phone
+        // numbers and dates are written different ways. Each end has to be a word's edge.
+        let compactLine = line.compact, compactCharacters = line.compactCharacters
+        // A dot, comma or slash the text doesn't have can't be skipped, so 9611 doesn't match $96.11.
+        func fits(_ from: Int, _ to: Int) -> Bool {
+            let start = compactLine[from].range.lowerBound, end = compactLine[to - 1].range.upperBound
+            return isEdge(start, end) && !covered.contains { $0.overlaps(start..<end) }
+                && !line.characters[start..<end].contains { Self.marks.contains($0) && !target.marks.contains($0) }
+        }
+        func add(_ from: Int, _ to: Int, missing: Int) -> Bool {
+            guard fits(from, to) else { return false }
+            let start = compactLine[from].range.lowerBound, end = compactLine[to - 1].range.upperBound
+            result.append((indices[start]..<indices[end], missing))
+            covered.append(start..<end)
+            return true
+        }
+        if compactLine.count >= compactTarget.count {
+            var i = 0
+            while i <= compactLine.count - compactTarget.count {
+                if compactCharacters[i] == compactTarget[0], compactCharacters[i..<(i + compactTarget.count)].elementsEqual(compactTarget),
+                   add(i, i + compactTarget.count, missing: 0) {
+                    i += compactTarget.count
+                } else {
+                    i += 1
+                }
+            }
+        }
+        // Text with spaces or punctuation in it, eight characters or more, can be a character off for every eight.
+        if target.punctuated {
+            let most = compactTarget.count / 8
+            guard most > 0 else { return result }
+            var i = 0
+            while i < compactLine.count {
+                var best: (end: Int, distance: Int)?
+                for length in max(1, compactTarget.count - most)...(compactTarget.count + most) where i + length <= compactLine.count {
+                    guard fits(i, i + length) else { continue }
+                    let distance = editDistance(compactCharacters[i..<(i + length)], compactTarget[...])
+                    if distance <= most, distance < best?.distance ?? .max {
+                        best = (i + length, distance)
+                    }
+                }
+                if let best, add(i, best.end, missing: max(compactTarget.count - (best.end - i), 0)) {
+                    i = best.end
+                } else {
+                    i += 1
+                }
+            }
+            return result
+        }
+        // A word one character off.
         var i = 0
-        while i < characters.count {
-            guard characters[i].isLetter || characters[i].isNumber else {
+        while i < kinds.count {
+            guard kinds[i] != 0 else {
                 i += 1
                 continue
             }
             var end = i
-            while end < characters.count, characters[end].isLetter || characters[end].isNumber {
+            while end < kinds.count, kinds[end] != 0 {
                 end += 1
             }
-            let word = Array(normal[i..<end])
-            if !covered.contains(where: { $0.overlaps(i..<end) }), abs(word.count - target.count) <= 1, editDistance(word, target) == 1 {
-                result.append((indices[i]..<indices[end], max(target.count - word.count, 0)))
+            if abs(end - i - wanted.count) <= 1, !covered.contains(where: { $0.overlaps(i..<end) }),
+               editDistance(normal[i..<end], wanted[...]) == 1 {
+                result.append((indices[i]..<indices[end], max(wanted.count - (end - i), 0)))
             }
             i = end
         }
@@ -1019,7 +1200,32 @@ enum TextFinder {
         }
     }
 
-    private static func editDistance(_ a: [Character], _ b: [Character]) -> Int {
+    private static let marks: Set<Character> = [".", ",", "/"]
+
+    private static func isSeparator(_ character: Character) -> Bool {
+        character.isWhitespace || "-–—./()," .contains(character)
+    }
+
+    // The characters that aren't separators, normalized, each with the characters it came from. "rn" reads as "m".
+    private static func compacted(_ characters: [Character]) -> [(character: Character, range: Range<Int>)] {
+        var result: [(character: Character, range: Range<Int>)] = []
+        var i = 0
+        while i < characters.count {
+            if isSeparator(characters[i]) {
+                i += 1
+            } else if i + 1 < characters.count, characters[i].lowercased() == "r", characters[i + 1].lowercased() == "n" {
+                result.append(("m", i..<(i + 2)))
+                i += 2
+            } else {
+                result.append((normalized(characters[i]), i..<(i + 1)))
+                i += 1
+            }
+        }
+        return result
+    }
+
+    private static func editDistance(_ a: ArraySlice<Character>, _ b: ArraySlice<Character>) -> Int {
+        let a = Array(a), b = Array(b)
         var row = Array(0...b.count)
         for i in 1...max(a.count, 1) where !a.isEmpty {
             var previous = row[0]
@@ -1095,7 +1301,7 @@ struct ChangeReader {
     // The rectangles the last reading read, in pixels from the top left.
     private(set) var lastRead: [CGRect] = []
     private var kept: [(found: TextTracker.Found, look: Patch)] = []
-    // Each pixel's brightness when it was last read.
+    // Each pixel as it was when last read, in BGRA.
     private var reference: [UInt8] = []
 
     static let block = 32
@@ -1109,8 +1315,8 @@ struct ChangeReader {
 
     // Reads what changed since it last read it, and returns all that's showing: what this reading found, and what
     // earlier ones found where nothing has changed.
-    // With `within`, as fractions of the frame, it reads only that part.
-    mutating func read(_ texts: [String], in buffer: CVPixelBuffer, within: CGRect? = nil) throws -> [TextTracker.Found] {
+    // With `within`, as fractions of the frame, it reads only that part. With `everything`, it reads all of it.
+    mutating func read(_ texts: [String], in buffer: CVPixelBuffer, within: CGRect? = nil, everything: Bool = false) throws -> [TextTracker.Found] {
         guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { throw CocoaError(.fileReadUnknown) }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let frame = TextLook.Frame(buffer) else {
@@ -1118,9 +1324,22 @@ struct ChangeReader {
             return try TextFinder.recognize(texts, in: buffer, level: level)
         }
         kept.removeAll { $0.look.changed(in: frame) }
-        lastRead = rectsToRead(in: frame, within: within.map { frame.pixels(of: $0) })
+        if everything {
+            reference = []
+        }
+        let changed = reference.count == frame.width * frame.height * 4 ? changedSquares(in: frame) : nil
+        lastRead = rectsToRead(in: frame, within: within.map { frame.pixels(of: $0) }, changed: changed)
         guard !lastRead.isEmpty else { return kept.map(\.found) }
-        let found = try TextFinder.recognize(texts, in: buffer, level: level, tiles: lastRead)
+        // A line that didn't change was read before, so only one that did is read again when a crop cuts it short.
+        let columns = (frame.width + Self.block - 1) / Self.block
+        let found = try TextFinder.recognize(texts, in: buffer, level: level, tiles: lastRead, widening: changed.map { changed in
+            { line in
+                let left = max(Int(line.minX) / Self.block, 0), right = min(Int(line.maxX) / Self.block, columns - 1)
+                let top = max(Int(line.minY) / Self.block, 0), bottom = min(Int(line.maxY) / Self.block, changed.count / columns - 1)
+                guard left <= right, top <= bottom else { return false }
+                return (top...bottom).contains { row in (left...right).contains { changed[row * columns + $0] } }
+            }
+        })
         let before = kept
         kept = TextTracker.joined(before.map(\.found), found).map { found in
             before.first { $0.found == found } ?? (found, Patch(frame, frame.pixels(of: found.box)))
@@ -1139,7 +1358,7 @@ struct ChangeReader {
 
     // A crop around each separate change, wide enough to take in a word beside it. A change bigger than a tile needs
     // the tiles it touches, as Vision misses small text in a bigger crop, but a quick reading reads the whole frame.
-    private func rectsToRead(in frame: TextLook.Frame, within: CGRect?) -> [CGRect] {
+    private func rectsToRead(in frame: TextLook.Frame, within: CGRect?, changed: [Bool]?) -> [CGRect] {
         let whole = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
         // The part of a rectangle to read, starting on a multiple of 4 pixels, as tiles do.
         func part(_ rect: CGRect) -> CGRect? {
@@ -1148,7 +1367,7 @@ struct ChangeReader {
             let x = Double(Int(part.minX) / 4 * 4)
             return CGRect(x: x, y: part.minY, width: part.maxX - x, height: part.height)
         }
-        let regions = (reference.count == frame.width * frame.height ? changedRegions(in: frame) : [whole]).compactMap(part)
+        let regions = (changed.map { regions(around: $0, in: frame) } ?? [whole]).compactMap(part)
         let widest = tiles.map(\.width).max() ?? whole.width, tallest = tiles.map(\.height).max() ?? whole.height
         var crops = regions.filter { $0.width <= widest && $0.height <= tallest }
         var big = regions.filter { $0.width > widest || $0.height > tallest }
@@ -1161,9 +1380,8 @@ struct ChangeReader {
         return touched + crops.filter { crop in !touched.contains { $0.contains(crop) } }
     }
 
-    // Each group of changed squares, and the squares around it: 8% of the frame's width either side, and 3% of its
-    // height above and below.
-    private func changedRegions(in frame: TextLook.Frame) -> [CGRect] {
+    // Whether each square of the frame changed since it was last read, row by row.
+    private func changedSquares(in frame: TextLook.Frame) -> [Bool] {
         let size = Self.block
         let columns = (frame.width + size - 1) / size, rows = (frame.height + size - 1) / size
         var changed = [Bool](repeating: false, count: columns * rows)
@@ -1174,6 +1392,14 @@ struct ChangeReader {
                 }
             }
         }
+        return changed
+    }
+
+    // Each group of changed squares, and the squares around it: 8% of the frame's width either side, and 3% of its
+    // height above and below.
+    private func regions(around changed: [Bool], in frame: TextLook.Frame) -> [CGRect] {
+        let size = Self.block
+        let columns = (frame.width + size - 1) / size, rows = (frame.height + size - 1) / size
         let across = max(1, Int(Double(frame.width) * 0.08) / size), down = max(1, Int(Double(frame.height) * 0.03) / size)
         var near = [Bool](repeating: false, count: columns * rows)
         for row in 0..<rows {
@@ -1210,13 +1436,12 @@ struct ChangeReader {
         return regions
     }
 
-    // Whether any pixel in the square moved by more than 24 in brightness, which compression noise stays under.
+    // Whether any colour of any pixel in the square moved by more than 24, which compression noise stays under.
     private static func differs(_ frame: TextLook.Frame, _ old: UnsafeBufferPointer<UInt8>, x: Int, y: Int, size: Int) -> Bool {
         let right = min(x + size, frame.width)
         for row in y..<min(y + size, frame.height) {
             let pixels = frame.base.advanced(by: row * frame.bytesPerRow).assumingMemoryBound(to: UInt8.self)
-            let start = row * frame.width
-            for column in x..<right where abs(Int(Patch.brightness(pixels + column * 4)) - Int(old[start + column])) > 24 {
+            if Patch.differs(pixels + x * 4, old.baseAddress! + (row * frame.width + x) * 4, count: right - x, tolerance: 24) {
                 return true
             }
         }
@@ -1224,26 +1449,27 @@ struct ChangeReader {
     }
 
     private mutating func remember(_ rects: [CGRect], in frame: TextLook.Frame) {
-        if reference.count != frame.width * frame.height {
-            reference = [UInt8](repeating: 0, count: frame.width * frame.height)
+        if reference.count != frame.width * frame.height * 4 {
+            reference = [UInt8](repeating: 0, count: frame.width * frame.height * 4)
         }
         reference.withUnsafeMutableBufferPointer { reference in
             for rect in rects {
-                for row in Int(rect.minY)..<min(Int(rect.maxY), frame.height) {
-                    let pixels = frame.base.advanced(by: row * frame.bytesPerRow).assumingMemoryBound(to: UInt8.self)
-                    for column in Int(rect.minX)..<min(Int(rect.maxX), frame.width) {
-                        reference[row * frame.width + column] = Patch.brightness(pixels + column * 4)
-                    }
+                let left = max(Int(rect.minX), 0), right = min(Int(rect.maxX), frame.width)
+                guard right > left else { continue }
+                for row in max(Int(rect.minY), 0)..<min(Int(rect.maxY), frame.height) {
+                    (reference.baseAddress! + (row * frame.width + left) * 4)
+                        .update(from: frame.base.advanced(by: row * frame.bytesPerRow + left * 4).assumingMemoryBound(to: UInt8.self),
+                                count: (right - left) * 4)
                 }
             }
         }
     }
 }
 
-// The brightness of part of a frame, to tell when that part changes.
+// The pixels of part of a frame, to tell when that part changes.
 struct Patch {
     let x: Int, y: Int, width: Int, height: Int
-    private let brightness: [UInt8]
+    private let pixels: [UInt8]
 
     // `rect` is in pixels from the top left.
     init(_ frame: TextLook.Frame, _ rect: CGRect) {
@@ -1252,35 +1478,39 @@ struct Patch {
         y = clipped.isNull ? 0 : Int(clipped.minY)
         width = clipped.isNull ? 0 : Int(clipped.width)
         height = clipped.isNull ? 0 : Int(clipped.height)
-        var brightness: [UInt8] = []
-        brightness.reserveCapacity(width * height)
-        for row in y..<(y + height) {
-            let pixels = frame.base.advanced(by: row * frame.bytesPerRow + x * 4).assumingMemoryBound(to: UInt8.self)
-            for column in 0..<width {
-                brightness.append(Self.brightness(pixels + column * 4))
+        let (left, top, columns, rows) = (x, y, width, height)
+        var pixels = [UInt8](repeating: 0, count: columns * rows * 4)
+        pixels.withUnsafeMutableBufferPointer { pixels in
+            for row in 0..<rows {
+                (pixels.baseAddress! + row * columns * 4)
+                    .update(from: frame.base.advanced(by: (top + row) * frame.bytesPerRow + left * 4).assumingMemoryBound(to: UInt8.self),
+                            count: columns * 4)
             }
         }
-        self.brightness = brightness
+        self.pixels = pixels
     }
 
-    // Whether any pixel's brightness moved by more than `tolerance`, which compression noise stays under.
+    // Whether any colour of any pixel moved by more than `tolerance`, which compression noise stays under. Colours,
+    // not brightness, since red text on grey can be as bright as the grey.
     func changed(in frame: TextLook.Frame, tolerance: Int = 24) -> Bool {
         guard x + width <= frame.width, y + height <= frame.height else { return true }
-        return brightness.withUnsafeBufferPointer { old in
+        return pixels.withUnsafeBufferPointer { old in
             for row in 0..<height {
                 let pixels = frame.base.advanced(by: (y + row) * frame.bytesPerRow + x * 4).assumingMemoryBound(to: UInt8.self)
-                let start = row * width
-                for column in 0..<width where abs(Int(Self.brightness(pixels + column * 4)) - Int(old[start + column])) > tolerance {
-                    return true
-                }
+                if Self.differs(pixels, old.baseAddress! + row * width * 4, count: width, tolerance: tolerance) { return true }
             }
             return false
         }
     }
 
-    // From BGRA.
-    static func brightness(_ pixel: UnsafePointer<UInt8>) -> UInt8 {
-        UInt8((Int(pixel[0]) + 2 * Int(pixel[1]) + Int(pixel[2])) / 4)
+    // Compares `count` BGRA pixels, skipping alpha.
+    static func differs(_ a: UnsafePointer<UInt8>, _ b: UnsafePointer<UInt8>, count: Int, tolerance: Int) -> Bool {
+        for index in stride(from: 0, to: count * 4, by: 4)
+        where abs(Int(a[index]) - Int(b[index])) > tolerance || abs(Int(a[index + 1]) - Int(b[index + 1])) > tolerance
+            || abs(Int(a[index + 2]) - Int(b[index + 2])) > tolerance {
+            return true
+        }
+        return false
     }
 }
 

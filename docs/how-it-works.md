@@ -53,21 +53,28 @@ Text to redact is found before FFmpeg starts. Screen Stitch splits each clip int
 to 8 worker processes, the app run again with `--find-text`. Each worker reads a frame carefully every half second and
 whenever the picture changes a lot, and quickly in the frames between. Vision misses small text in a big frame, so a
 careful reading splits a frame more than 800 pixels across or high into overlapping tiles, each at most 800 pixels or
-half its longer side. Every reading reads again only the parts of the frame that changed since they were last read, and
-what it found counts as still there for as long as the pixels under it stay the same. Then the frames where text went
-missing are read again carefully, around where it was seen, until nothing new turns up. A worker that fails, or writes
-nothing for a minute (five while recording), is stopped and its chunk read again once. If that one stalls too, the
-search stops with a message rather than waiting forever. The first search after the app moves to a new place starts with
-one worker alone for a minute or more, while Vision prepares its models. The places are kept per text in
+half its longer side. Every reading reads again only the parts of the frame that changed since they were last read, in
+any colour, and what it found counts as still there for as long as the pixels under it stay the same. A line that runs
+off the side of a part read is read again across a wider band, so text typed a key at a time or longer than a tile is
+read whole. While the picture keeps changing, a careful reading reads the whole frame every 5 seconds. Then the frames
+where text went missing are read again carefully, around where it was seen, until nothing new turns up, in small groups
+handed to workers as they free up. So are frames that got only a quick reading but stayed on screen, since a recording
+skips frames where nothing moves, and each clip's last frame. A worker that fails, or writes nothing for a minute (five
+while recording), is stopped and its chunk read again once. If that one stalls too, the search stops with a message
+rather than waiting forever. The first search after the app moves to a new place starts with one worker alone for a
+minute or more, while Vision prepares its models. The places are kept per text in
 `~/Library/Caches/Screen Stitch/Redactions`, so a relaunch doesn't search again. The cache key includes a version
 number, and a clip is searched again if its file changes. Rotated video isn't searched, and combining stops with a
-message. Only clips where text was found are rewritten, using AVFoundation. A box stays up through frames where its text
-went unread, and starts half a second early, or up to 10 seconds early for text that sat still, but only where the
-picture matches the text as it was read. Text that jumps between two readings, as a page does when scrolled a notch,
-gets one box over both places until the second. The boxes are drawn into the decoded frames before they're re-encoded,
-so no original pixels remain under them. They can't be recovered from the saved video. The sound is copied as it is.
-FFmpeg then compresses those copies like any other clip, and Screen Stitch deletes them afterwards. The original clips
-are never modified.
+message. Text matches with spaces, dashes and brackets ignored, and dots, commas and slashes where the text has them, so
+4242424242424242 also finds 4242 4242 4242 4242 but 9611 doesn't find $96.11. Text of eight characters or more with
+spaces or punctuation in it matches a character off for every eight. Only clips where text was found are rewritten,
+using AVFoundation. A box stays up through frames where its text went unread. Within a second of readings on both sides
+it stays whatever the picture shows, as when the text fades or is highlighted. Otherwise it starts half a second early,
+or up to 10 seconds early for text that sat still, and stays only where the picture matches the text as it was read.
+Text that jumps between two readings, as a page does when scrolled a notch, gets one box over both places until the
+second. The boxes are drawn into the decoded frames before they're re-encoded, so no original pixels remain under them.
+They can't be recovered from the saved video. The sound is copied as it is. FFmpeg then compresses those copies like any
+other clip, and Screen Stitch deletes them afterwards. The original clips are never modified.
 
 **Combine Without Compressing…** copies each clip's video and audio as they are (H.264 or HEVC, with AAC) into an MP4,
 so none of this applies to it. With text to redact, it's offered only once the search shows the text isn't in any clip,

@@ -238,12 +238,55 @@ import Vision
         #expect(found("534", "Order 15340") == [])
         #expect(found("9611", "x96112") == ["9611"])
     }
+
+    // Card numbers, phone numbers, dates and words are written with different spaces and punctuation, or read with a
+    // gap where there isn't one.
+    @Test func matchesIgnoreSpacesAndPunctuation() {
+        func found(_ text: String, _ line: String) -> [String] {
+            TextFinder.matches(of: text, in: line).map { String(line[$0.0]) }
+        }
+        #expect(found("4242424242424242", "Card 4242 4242 4242 4242") == ["4242 4242 4242 4242"])
+        #expect(found("4242 4242 4242 4242", "4242424242424242") == ["4242424242424242"])
+        #expect(found("4242 4242 4242 4242", "4242-4242-4242-4242") == ["4242-4242-4242-4242"])
+        #expect(found("4242 4242 4242 4242", "4242  4242 4242 4Z42") == ["4242  4242 4242 4Z42"])
+        #expect(found("555-123-4567", "Call (555) 123-4567 now") == ["555) 123-4567"])
+        #expect(found("555-123-4567", "555 123 4567") == ["555 123 4567"])
+        #expect(found("55407", "MN 55 407") == ["55 407"])
+        #expect(found("05/29", "Expires 05 / 29") == ["05 / 29"])
+        #expect(found("Stephens", "Martha Ste phens") == ["Ste phens"])
+        #expect(found("Martha", "rnartha") == ["rnartha"])
+        // Each end is a word's edge, and a dot the text doesn't have isn't skipped, so prices don't match.
+        #expect(found("05/29", "Total $105.29") == [])
+        #expect(found("9611", "Total $96.11") == [])
+    }
+
+    // Text of eight characters or more with spaces or punctuation in it can be a character off for every eight.
+    @Test func longerTextMatchesWithAFewMisreadings() {
+        func found(_ text: String, _ line: String) -> [String] {
+            TextFinder.matches(of: text, in: line).map { String(line[$0.0]) }
+        }
+        #expect(found("Martha Stephens", "To: Martha Stephans") == ["Martha Stephans"])
+        #expect(found("martha@example.com", "martha@exarnple.com") == ["martha@exarnple.com"])
+        #expect(found("martha@example.com", "marthaexample.com") == ["marthaexample.com"])
+        #expect(found("4242 4242 4242 4242", "4242 4242 4242 4243") == ["4242 4242 4242 4243"])
+        #expect(found("Martha Stephens", "Mary Stevenson") == [])
+        // Four digits stay as strict as before: one off as a word of their own, not across a gap.
+        #expect(found("9611", "96 12") == [])
+    }
 }
 
 @Suite struct TextFinderTests {
-    @Test func runsOfTimesStayTogetherWhenSplitBetweenWorkers() {
-        let groups = TextFinder.split([1, 1.1, 1.2, 5, 9, 9.5], into: 3)
-        #expect(groups == [[1, 1.1, 1.2], [5, 9, 9.5]])
+    // A quickly read frame left on screen, and the last frame, are read again carefully.
+    @Test func framesLeftOnScreenAreReadAgain() {
+        let frames = [0, 0.1, 0.2, 0.7, 0.8, 5].enumerated().map { index, time in
+            TextTracker.Frame(time: time, found: [], careful: index == 3)
+        }
+        #expect(TextFinder.stillFrames(frames) == [0.2, 0.8, 5])
+    }
+
+    @Test func reReadingIsSplitIntoSmallGroupsInOrder() {
+        #expect(TextFinder.split([9.5, 1, 1.1, 1.2, 5, 9], size: 4) == [[1, 1.1, 1.2, 5], [9, 9.5]])
+        #expect(TextFinder.split([], size: 12).isEmpty)
     }
 
     // "4242" 100 pixels wide, so 25 to a character, on a line 20 high.
@@ -361,6 +404,20 @@ import Vision
         try await TextCover.write(video, covering: [track], to: covered)
         #expect(try brightness(of: covered, frame: 9, in: before) < 20)
         #expect(try brightness(of: covered, frame: 11, in: after) < 20)
+    }
+
+    // Between readings close together, a frame where the text looks different, as when it fades or is highlighted,
+    // keeps its box.
+    @Test func textUnreadBetweenCloseReadingsKeepsItsBox() async throws {
+        let folder = try TemporaryFolder()
+        let video = folder.file("fade.mov")
+        try await makeTextVideo(video, frames: 20) { frame in [(frame >= 8 && frame < 12 ? "Other words" : "Card 4242", NSPoint(x: 100, y: 300))] }
+        let place = CGRect(x: 100, y: 386, width: 140, height: 34)
+        let box = CGRect(x: place.minX / 1280, y: place.minY / 720, width: place.width / 1280, height: place.height / 720)
+        let track = TextTrack(text: "4242", sightings: [0, 4, 7, 12, 16].map { .init(time: Double($0) / 20, box: box) })
+        let covered = folder.file("covered.mov")
+        try await TextCover.write(video, covering: [track], to: covered)
+        #expect(try brightness(of: covered, frame: 10, in: place) < 20)
     }
 
     // Text first read late, after sitting unread, is covered from when it appeared, but not before.
@@ -801,6 +858,40 @@ private func readText(_ url: URL) throws -> [String] {
         let found = try reader.read(["4242"], in: frame([("Order total", NSPoint(x: 100, y: 850)), ("Card 4242", NSPoint(x: 900, y: 500))]))
         #expect(found.count == 1)
         #expect(reader.lastRead.count == 1)
+    }
+
+    // A line typed a key at a time changes only around the last key, and the crop there cuts the line short. The line
+    // is read again whole.
+    @Test func aLineCutByTheCropIsReadWhole() throws {
+        let text = "marthastephens@examplecorp"
+        var reader = ChangeReader(level: .accurate, tiles: TextFinder.tiles(width: 1600, height: 1000))
+        let field = ("Email", NSPoint(x: 600, y: 540))
+        #expect(try reader.read([text], in: frame([field, ("marthastephens@exampleXXXX", NSPoint(x: 600, y: 500))])).isEmpty)
+        let found = try reader.read([text], in: frame([field, (text, NSPoint(x: 600, y: 500))]))
+        #expect(found.count == 1)
+        #expect(reader.lastRead.allSatisfy { $0.minX > 600 })
+    }
+
+    // A line longer than the tiles overlap is cut by every tile, and is read again across them.
+    @Test func aLineLongerThanTheOverlapIsReadWhole() throws {
+        let text = "1234 West Elm Street Apartment 12, Minneapolis, MN 55407"
+        var reader = ChangeReader(level: .accurate, tiles: TextFinder.tiles(width: 1600, height: 1000))
+        #expect(try reader.read([text], in: frame([(text, NSPoint(x: 300, y: 500))])).count == 1)
+    }
+
+    // Red on grey can be as bright as the grey, so a change is judged by each colour.
+    @Test func aChangeOfColourAloneIsAChange() {
+        var pixels = [UInt8](repeating: 0, count: 40 * 20 * 4)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            pixels[index] = 56; pixels[index + 1] = 56; pixels[index + 2] = 56; pixels[index + 3] = 255
+        }
+        pixels.withUnsafeMutableBytes { bytes in
+            let frame = TextLook.Frame(base: bytes.baseAddress!, bytesPerRow: 40 * 4, width: 40, height: 20)
+            let patch = Patch(frame, CGRect(x: 10, y: 5, width: 20, height: 10))
+            let red = (8 * 40 + 15) * 4
+            bytes[red] = 0; bytes[red + 1] = 0; bytes[red + 2] = 224
+            #expect(patch.changed(in: frame))
+        }
     }
 
     @Test func compressionNoiseIsntAChange() {

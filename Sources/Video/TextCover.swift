@@ -167,8 +167,9 @@ enum TextCover {
         return properties
     }
 
-    // A box drawn while its text goes unread stays only where the text looks as it did when read (the last reading, or
-    // the first for a box drawn early), so boxes don't linger after text scrolls away or show up before it arrives.
+    // Outside close readings, a box drawn while its text goes unread stays only where the text looks as it did when read
+    // (the last reading, or the first for a box drawn early), so boxes don't linger after text scrolls away or show up
+    // before it arrives.
     private static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], looks: inout [Int: TextLook],
                               firstLooks: [Int: TextLook]) throws {
         let boxes = tracks.indices.compactMap { index in
@@ -197,6 +198,8 @@ enum TextCover {
                 // Text that jumped between two readings gets one box over both places.
                 drawn.append(Self.rect(for: span, characters: track.text.count, width: Double(width), height: Double(height)))
                 continue
+            } else if track.isBetweenCloseReadings(at: time) {
+                // Drawn whatever the picture, since text fading or highlighted between readings may not look as it did.
             } else if let look = time > track.sightings[0].time ? looks[index] : firstLooks[index], !look.matches(frame, rect) {
                 continue
             }
@@ -211,7 +214,7 @@ enum TextCover {
 }
 
 // Reads the video a lead ahead of the copy, for how each track's text looks when it's first read, so a box drawn
-// early can be checked against it.
+// early can be checked against it. It reads frames as the decoder gives them and converts only the pixels it keeps.
 final class LookAhead {
     private let reader: AVAssetReader
     private let output: AVAssetReaderTrackOutput
@@ -221,7 +224,10 @@ final class LookAhead {
 
     init(asset: AVAsset, video: AVAssetTrack, tracks: [TextTrack]) throws {
         reader = try AVAssetReader(asset: asset)
-        output = AVAssetReaderTrackOutput(track: video, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        output = AVAssetReaderTrackOutput(track: video, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        ])
+        output.alwaysCopiesSampleData = false
         reader.add(output)
         firsts = tracks.indices.map { (tracks[$0].sightings[0].time, $0, tracks[$0].sightings[0].box, tracks[$0].text.count) }
             .sorted { $0.time < $1.time }
@@ -241,12 +247,27 @@ final class LookAhead {
             guard let buffer = CMSampleBufferGetImageBuffer(sample),
                   CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { continue }
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-            guard let base = CVPixelBufferGetBaseAddress(buffer) else { continue }
-            let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-            let frame = TextLook.Frame(base: base, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), width: width, height: height)
+            guard CVPixelBufferGetPlaneCount(buffer) == 2, let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
+                  let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { continue }
+            let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+            let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+            let matrix = CVBufferCopyAttachment(buffer, kCVImageBufferYCbCrMatrixKey, nil) as? String
+            // The video's colour matrix, so each pixel converts to the colour the copy's BGRA frames show, which early
+            // boxes are checked against.
+            let (kr, kb) = matrix == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String) ? (0.299, 0.114) : (0.2126, 0.0722)
             for first in due where abs(first.time - readTo) < 0.0005 {
-                looks[first.track] = TextLook(frame, TextCover.rect(for: first.box, characters: first.characters, width: Double(width),
-                                                                    height: Double(height)))
+                let rect = TextCover.rect(for: first.box, characters: first.characters, width: Double(width), height: Double(height))
+                looks[first.track] = TextLook(rect) { x, y in
+                    guard x >= 0, y >= 0, x < width, y < height else { return nil }
+                    let pair = (y / 2) * chromaRow + (x / 2) * 2
+                    let l = (Double(luma.load(fromByteOffset: y * lumaRow + x, as: UInt8.self)) - 16) * 255 / 219
+                    let cb = (Double(chroma.load(fromByteOffset: pair, as: UInt8.self)) - 128) * 255 / 224
+                    let cr = (Double(chroma.load(fromByteOffset: pair + 1, as: UInt8.self)) - 128) * 255 / 224
+                    let red = l + 2 * (1 - kr) * cr, blue = l + 2 * (1 - kb) * cb
+                    let green = (l - kr * red - kb * blue) / (1 - kr - kb)
+                    func clamped(_ value: Double) -> Double { min(max(value, 0), 255) }
+                    return 0.114 * clamped(blue) + 0.587 * clamped(green) + 0.299 * clamped(red)
+                }
             }
         }
     }
@@ -282,6 +303,11 @@ struct TextLook {
     let pixels: [Double]
 
     init(_ frame: Frame, _ rect: CGRect) {
+        self.init(rect) { frame.brightness($0, $1) }
+    }
+
+    // `brightness` gives a pixel's brightness, or nil outside the frame.
+    init(_ rect: CGRect, brightness: (Int, Int) -> Double?) {
         x = Int(rect.minX)
         y = Int(rect.minY)
         width = max(1, Int(rect.width))
@@ -290,7 +316,7 @@ struct TextLook {
         pixels.reserveCapacity(width * height)
         for row in 0..<height {
             for column in 0..<width {
-                pixels.append(frame.brightness(x + column, y + row) ?? -1)
+                pixels.append(brightness(x + column, y + row) ?? -1)
             }
         }
         self.pixels = pixels
