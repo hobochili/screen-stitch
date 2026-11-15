@@ -1368,10 +1368,10 @@ struct ChangeReader {
             let x = Double(Int(part.minX) / 4 * 4)
             return CGRect(x: x, y: part.minY, width: part.maxX - x, height: part.height)
         }
-        let regions = (changed.map { regions(around: $0, in: frame) } ?? [whole]).compactMap(part)
+        let areas = (changed.map { regions(around: $0, in: frame) } ?? [whole]).compactMap(part)
         let widest = tiles.map(\.width).max() ?? whole.width, tallest = tiles.map(\.height).max() ?? whole.height
-        var crops = regions.filter { $0.width <= widest && $0.height <= tallest }
-        var big = regions.filter { $0.width > widest || $0.height > tallest }
+        var crops = areas.filter { $0.width <= widest && $0.height <= tallest }
+        var big = areas.filter { $0.width > widest || $0.height > tallest }
         if crops.count > Self.mostCrops {
             big += crops
             crops = []
