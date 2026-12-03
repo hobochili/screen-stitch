@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds build/Screen Stitch.app. Pass --install to copy it into ~/Applications (or the folder given after it),
-# quitting and reopening a running copy.
+# Builds build/Screen Stitch.app. Pass --install to copy it into ~/Applications (or the folder given after it). A running
+# copy keeps running and offers Restart to Update.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,6 +28,8 @@ swiftc -O -wmo -swift-version 5 -parse-as-library -target arm64-apple-macos15.0 
   Sources/*/*.swift -o "$app/Contents/MacOS/ScreenStitch"
 cp Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(git rev-parse --short HEAD 2>/dev/null || echo 1)" "$app/Contents/Info.plist"
+# What Restart to Update lists, from the running build's commit to this one.
+git log -n 100 --format='%H %s' > "$app/Contents/Resources/Changes.txt" 2>/dev/null || true
 
 swiftc -O make-icon.swift -o build/make-icon
 build/make-icon build/icon.png
@@ -45,33 +47,23 @@ fi
 
 if [[ "${1:-}" == "--install" ]]; then
   apps="${2:-$HOME/Applications}"
-  target="$apps/Screen Stitch.app"
-  executable="$target/Contents/MacOS/ScreenStitch"
-
-  # Quit a running copy first and reopen it afterwards. The app treats SIGTERM like ⌘Q, which macOS refuses while
-  # a dialog or sheet is open, so stop rather than force it.
-  # Matches the app alone, not its text-finding workers, which run the same executable with arguments.
-  running="^$executable\$"
-  was_running=false
-  if pgrep -f "$running" >/dev/null; then
-    was_running=true
-    pkill -TERM -f "$running" || true
-    for _ in $(seq 50); do
-      pgrep -f "$running" >/dev/null || break
-      sleep 0.2
-    done
-    if pgrep -f "$running" >/dev/null; then
-      echo "Screen Stitch didn't quit. Close any open dialog, quit it, and run this again." >&2
-      exit 1
-    fi
-  fi
-
   mkdir -p "$apps"
-  rm -rf "$target"
-  cp -R "$app" "$apps/"
+  # As a running copy's path has it, with any symlinks resolved.
+  apps=$(cd "$apps" && pwd -P)
+  target="$apps/Screen Stitch.app"
+  # Move it into place whole, so a running copy never finds half a build where it runs from.
+  staged="$apps/.Screen Stitch.app.installing"
+  replaced="$apps/.Screen Stitch.app.replaced"
+  rm -rf "$staged" "$replaced"
+  cp -R "$app" "$staged"
+  if [[ -e "$target" ]]; then
+    mv "$target" "$replaced"
+  fi
+  mv "$staged" "$target"
+  rm -rf "$replaced"
   echo "Installed $target"
-  if $was_running; then
-    open "$target"
-    echo "Reopened Screen Stitch"
+  # Matches the app alone, not its text-finding workers, which run the same executable with arguments.
+  if pgrep -f "^$target/Contents/MacOS/ScreenStitch\$" >/dev/null; then
+    echo "Screen Stitch is open. Click Restart to Update in its window to use this build."
   fi
 fi

@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return MainActor.assumeIsolated { model.toggleQuickLook() } ? nil : event
         }
 
-        // `build.sh --install` sends SIGTERM; quit the normal way so an export in progress is cleaned up.
+        // Quit the normal way on SIGTERM, so an export in progress cleans up.
         signal(SIGTERM, SIG_IGN)
         terminationSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         // Quitting can wait for a recording to finish, which needs the main queue, so it can't run inside one of its blocks.
@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminationSignal?.resume()
 
         model.updateGlobalShortcuts()
+        model.startLookingForUpdates()
         model.restoreSession()
         DispatchQueue.global(qos: .utility).async { StitchModel.removeLeftoverRedactionFiles() }
     }
@@ -53,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.updateGlobalShortcuts()
+        model.lookForUpdate()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -65,7 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : "The videos aren't finished. If you quit, they're deleted and you'll need to combine again."
             alert.addButton(withTitle: "Quit").hasDestructiveAction = true
             alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
-            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                model.reopensAfterQuit = false
+                return .terminateCancel
+            }
         }
         return model.recording.finishRecordingBeforeQuit { NSApp.reply(toApplicationShouldTerminate: true) } ? .terminateLater : .terminateNow
     }
@@ -73,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         model.abortForQuit()
         model.saveSession()
+        model.reopenAfterQuit()
     }
 
     // Quick Look asks the responder chain for a controller, and the chain ends at the app delegate.

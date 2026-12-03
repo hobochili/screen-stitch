@@ -55,8 +55,8 @@ git pull
 ./build.sh --install
 ```
 
-This quits Screen Stitch, installs the new version and reopens it. If a dialog or sheet is open, the app can't quit, so
-the script gives up after about 10 seconds. Close it and run the command again.
+If Screen Stitch is open, it keeps running and shows **Restart to Update** in its bottom bar. Click it when you're
+ready. You can't restart while you're recording or saving a video.
 
 ## Quick start
 

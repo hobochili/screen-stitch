@@ -6,13 +6,15 @@
 
 ```sh
 ./build.sh                          # → build/Screen Stitch.app
-./build.sh --install                # also installs it into ~/Applications, quitting and reopening a running copy
+./build.sh --install                # also installs it into ~/Applications, where a running copy offers Restart to Update
 ./build.sh --install /Applications  # or into another folder
 ```
 
 Building needs only the Command Line Tools (`xcode-select --install`), not Xcode. `build.sh` compiles every file in
 `Sources/` with `swiftc` and draws the app icon with `make-icon.swift`. It also stamps the git short hash into the app's
-`CFBundleVersion`, so the build number in the About box and Get Info matches a commit.
+`CFBundleVersion`, so the build number in the About box and Get Info matches a commit, and lists the recent commits in
+`Contents/Resources/Changes.txt`. A running copy checks every few seconds whether the build where it runs from has a
+different `CFBundleVersion`, and if so offers **Restart to Update**, whose tooltip lists the commits since its own.
 
 > [!NOTE]
 > The Command Line Tools don't include the SwiftUI macro plugin, so the code avoids `@State` and keeps view state on the

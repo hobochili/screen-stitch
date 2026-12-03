@@ -19,6 +19,11 @@ final class StitchModel {
     let tools = Tools.locate()
     // Picking what to record, and recording it.
     @ObservationIgnored private(set) var recording: RecordingFlow!
+    // A newer build installed over this one, which Restart to Update opens.
+    var update: Update?
+    @ObservationIgnored var updateTimer: Timer?
+    // Quit & Reopen and Restart to Update set this. A cancelled quit clears it.
+    @ObservationIgnored var reopensAfterQuit = false
 
     // Tests pass stand-ins for ScreenCaptureKit and the screen.
     init(capture: CaptureSource? = nil, overlays: RecordingOverlays? = nil) {
@@ -238,7 +243,7 @@ final class StitchModel {
     var isProbing: Bool { !probing.isEmpty }
     var isWatching: Bool { watchFolder != nil }
     var hasBottomBar: Bool {
-        !clips.isEmpty || barStatus != nil
+        !clips.isEmpty || barStatus != nil || update != nil
     }
 
     enum BarStatus: Hashable {
@@ -606,8 +611,15 @@ final class StitchModel {
         }
     }
 
-    // A detached shell waits for this process to exit, then opens the app again.
     func relaunch() {
+        reopensAfterQuit = true
+        NSApp.terminate(nil)
+    }
+
+    // A detached shell waits for this process to exit, then opens the app again from where it's installed, which is
+    // the newest build there. The app starts it as it quits, so a cancelled quit doesn't leave one waiting.
+    func reopenAfterQuit() {
+        guard reopensAfterQuit else { return }
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
         shell.arguments = [
@@ -615,7 +627,6 @@ final class StitchModel {
             Bundle.main.bundlePath,
         ]
         try? shell.run()
-        NSApp.terminate(nil)
     }
 
     func chooseRecordingsFolder() {

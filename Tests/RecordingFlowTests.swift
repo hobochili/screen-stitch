@@ -183,6 +183,14 @@ private let area = LastTarget.area(display: 1, rect: CGRect(x: 100, y: 500, widt
         source.send(.started)
     }
 
+    @Test func restartToUpdateWaitsForTheRecording() async {
+        model.update = Update(running: "aaaaaaa", installed: "bbbbbbb", changeList: nil)
+        await startRecording(display)
+        #expect(model.restartBlocker == "Restart once you've stopped recording.")
+        model.restartToUpdate()
+        #expect(!model.reopensAfterQuit)
+    }
+
     @Test func recordAnotherGoesStraightToReady() async {
         await getReady(notes)
         #expect(flow.state == .ready("“Notes”"))

@@ -8,6 +8,7 @@ struct BottomBar: View {
     var body: some View {
         HStack(spacing: 16) {
             StatusLine()
+            RestartToUpdate()
             if !model.clips.isEmpty {
                 HStack(spacing: 12) {
                     OutputMenu(help: "The video's maximum size and quality. 1080p suits most uses. Clips smaller than the video aren't enlarged. They're centered with black bars around them. Higher quality makes a larger file.")
@@ -110,6 +111,49 @@ struct StatusLine: View {
                 .lineLimit(1)
                 .help(model.summary)
         }
+    }
+}
+
+// Appears once build.sh installs a newer build over this one, with how many changes it brings, which the tooltip lists.
+// It takes the bar's spare room first and shortens to fit, down to its icon.
+struct RestartToUpdate: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        if let update = model.update {
+            let blocker = model.restartBlocker
+            ViewThatFits(in: .horizontal) {
+                button("Restart to Update", count: update.changes?.count ?? 0)
+                button("Restart", count: 0)
+                button(nil, count: 0)
+            }
+            .layoutPriority(1)
+            .disabled(blocker != nil)
+            .help(blocker ?? update.tip)
+            .transition(.opacity)
+        }
+    }
+
+    private func button(_ title: String?, count: Int) -> some View {
+        Button { model.restartToUpdate() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise.circle.fill")
+                    .foregroundStyle(.green)
+                if let title {
+                    Text(verbatim: title)
+                }
+                if count > 1 {
+                    Text(verbatim: "\(count)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .font(.callout)
+        .fixedSize()
+        .accessibilityLabel("Restart to Update")
     }
 }
 

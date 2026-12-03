@@ -457,6 +457,14 @@ enum TextFinder {
     // The program that reads frames, run as several workers with --find-text, since Vision reads one frame at a time in
     // each process.
     nonisolated(unsafe) static var worker = Bundle.main.executableURL!
+    // Workers check they're the app's own build. One installed over the running app may read frames differently, and
+    // a box the app misplaces leaves text showing.
+    static let buildVariable = "SCREEN_STITCH_BUILD"
+    static var workerEnvironment: [String: String] {
+        var environment = ProcessInfo.processInfo.environment
+        environment[buildVariable] = Update.running
+        return environment
+    }
     // Told when a worker fails or stalls, for the Export Log.
     nonisolated(unsafe) static var onRetry: (@Sendable (String) -> Void)?
 
@@ -575,6 +583,7 @@ enum TextFinder {
         let process = Process()
         process.executableURL = worker
         process.arguments = ["--find-text", "--warm-up"]
+        process.environment = workerEnvironment
         let errors = Pipe()
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errors
@@ -659,6 +668,7 @@ enum TextFinder {
         let process = Process()
         process.executableURL = worker
         process.arguments = arguments + ["--"] + texts
+        process.environment = workerEnvironment
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output
@@ -747,6 +757,10 @@ enum TextFinder {
     // --find-text --warm-up reads a line of text both ways and exits, so Vision compiles its models for this copy of
     // the app.
     static func runAsWorker(_ arguments: [String]) -> Never {
+        if let build = ProcessInfo.processInfo.environment[buildVariable], build != Update.running {
+            FileHandle.standardError.write(Data("Screen Stitch was updated while it was open. Click Restart to Update, then try again.\n".utf8))
+            exit(1)
+        }
         if arguments == ["--warm-up"] {
             do {
                 let buffer = try warmUpImage()
