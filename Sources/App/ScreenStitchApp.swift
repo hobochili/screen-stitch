@@ -34,6 +34,9 @@ struct ScreenStitchApp: App {
             CommandMenu("Record") {
                 RecordCommands(model: appDelegate.model)
             }
+            CommandGroup(before: .toolbar) {
+                ModeCommands(model: appDelegate.model)
+            }
         }
 
         Window("Export Log", id: "export-log") {
@@ -53,12 +56,12 @@ struct FileCommands: View {
     let model: StitchModel
 
     var body: some View {
-        let busy = model.recording.isRecording || model.tools == nil
+        let busy = model.recording.isRecording || model.tools == nil || model.mode == .single
         Button("Add Videos…") { model.chooseFiles() }
             .keyboardShortcut("o")
             .disabled(busy)
         Toggle("Watch for Recordings", isOn: Binding(get: { model.isWatching }, set: { $0 ? model.startWatching() : model.stopWatching() }))
-            .disabled(model.tools == nil)
+            .disabled(model.tools == nil || model.mode == .single)
         Divider()
         Button("Sort by Date") { model.sortByDate() }
             .disabled(busy || model.clips.count < 2)
@@ -75,8 +78,23 @@ struct EditCommands: View {
         Divider()
         Button("Move to Trash") { model.trashItems(model.selection) }
             .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(model.recording.isRecording || !model.selectionHasClips)
+            .disabled(model.recording.isRecording || model.mode == .single || !model.selectionHasClips)
         Button("Redact Text…") { model.showsHideTextList = true }
+    }
+}
+
+// Switching keeps the Stitch Clips session for when you come back.
+struct ModeCommands: View {
+    let model: StitchModel
+
+    var body: some View {
+        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.mode = $0 })) {
+            Text("Stitch Clips").tag(StitchModel.Mode.stitch)
+            Text("Single Recording").tag(StitchModel.Mode.single)
+        }
+        .pickerStyle(.inline)
+        .disabled(model.recording.isRecording)
+        Divider()
     }
 }
 

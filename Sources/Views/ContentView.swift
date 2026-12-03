@@ -14,6 +14,8 @@ struct ContentView: View {
                 } actions: {
                     Button("Quit & Reopen") { model.relaunch() }
                 }
+            } else if model.mode == .single {
+                SingleRecordingView()
             } else if model.clips.isEmpty {
                 if model.isRestoringSlowly {
                     ProgressView()
@@ -28,7 +30,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.hasBottomBar {
+            if model.mode == .stitch, model.hasBottomBar {
                 VStack(spacing: 0) {
                     Divider()
                     BottomBar()
@@ -38,7 +40,7 @@ struct ContentView: View {
         }
         .frame(minWidth: 720, minHeight: 560)
         .overlay {
-            if model.isProbing {
+            if model.mode == .stitch, model.isProbing {
                 ProgressView("Reading clips…")
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -91,15 +93,21 @@ struct ContentView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
+            guard model.mode == .stitch else { return false }
             model.add(urls)
             return true
         } isTargeted: { targeted in
-            model.isDropTargeted = targeted
+            model.isDropTargeted = targeted && model.mode == .stitch
         }
-        // Apart from Exports, the toolbar waits until there's a clip. Before then, the start screen and the File menu offer
-        // the same things.
+        // Apart from the mode switch and Exports, the toolbar waits until there's a clip. Before then, the start screen and
+        // the File menu offer the same things.
         .toolbar {
             let locked = model.tools == nil
+            if !locked {
+                ToolbarItem(placement: .principal) {
+                    ModePicker()
+                }
+            }
             // Shown once anything has been exported, so finished exports and the log stay in reach.
             if !model.exports.isEmpty {
                 ToolbarItem {
@@ -111,7 +119,7 @@ struct ContentView: View {
                         }
                 }
             }
-            if !model.clips.isEmpty {
+            if model.mode == .stitch, !model.clips.isEmpty {
                 ToolbarItemGroup {
                     Toggle(isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 })) {
                         Label("Record Microphone", systemImage: model.recordMicrophone ? "mic.fill" : "mic.slash")

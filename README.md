@@ -22,6 +22,7 @@ have, then combines them into one compressed MP4 with FFmpeg.
 - **Put them in order.** Drag clips into place, preview them in Quick Look and add title cards between them.
 - **Share one small file.** Combine everything into an MP4 sized for sharing, or join matching clips without
   compressing them again.
+- **Or skip the stitching.** In Single Recording mode, each recording is compressed to an MP4 as soon as you stop.
 
 ## Requirements
 

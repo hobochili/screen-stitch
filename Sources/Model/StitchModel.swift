@@ -158,8 +158,27 @@ final class StitchModel {
     }
     var recordingsFolder = StitchModel.defaults.string(forKey: "recordingsFolder")
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? StitchModel.defaultRecordingsFolder {
-        didSet { StitchModel.defaults.set(recordingsFolder.path, forKey: "recordingsFolder") }
+        didSet {
+            StitchModel.defaults.set(recordingsFolder.path, forKey: "recordingsFolder")
+            if mode == .single { refreshRecentVideos() }
+        }
     }
+    enum Mode: String {
+        case stitch
+        case single
+    }
+
+    var mode = StitchModel.defaults.string(forKey: "mode").flatMap { Mode(rawValue: $0) } ?? .stitch {
+        didSet { StitchModel.defaults.set(mode.rawValue, forKey: "mode") }
+    }
+    var keepsOriginals = StitchModel.defaults.bool(forKey: "keepsOriginals") {
+        didSet { StitchModel.defaults.set(keepsOriginals, forKey: "keepsOriginals") }
+    }
+    // The newest Single Recording export, shown above the recent videos.
+    var singleExport: Export?
+    var recentVideos: [RecentVideo] = []
+    // Single Recording's thumbnails, by file, since its videos aren't clips.
+    var videoThumbnails: [URL: NSImage] = [:]
 
     // Where the Redact Text list is remembered. Tests keep theirs to themselves.
     nonisolated(unsafe) static var hiddenTextDefaults: UserDefaults? = .standard
@@ -641,7 +660,7 @@ final class StitchModel {
         thumbnails[clip.id] = await Self.thumbnail(of: clip.url, duration: clip.duration)
     }
 
-    private static func thumbnail(of url: URL, duration: Double) async -> NSImage? {
+    static func thumbnail(of url: URL, duration: Double) async -> NSImage? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 320, height: 320)
@@ -1180,7 +1199,7 @@ final class StitchModel {
     }
 
     // One at a time, so each export has the whole Mac.
-    private func startNextExport() {
+    func startNextExport() {
         guard runningExport == nil, let next = exports.first(where: { $0.status == .waiting }) else { return }
         next.status = .running
         next.startedAt = Date()
@@ -1411,8 +1430,10 @@ final class StitchModel {
         } else if status == 0 {
             let bytes = Int64((try? job.output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             export.progress = 1
-            // An export from a session that has since been cleared isn't added to the new one.
-            if export.session == sessionNumber {
+            if export.isSingle {
+                finishSingle(export)
+            } else if export.session == sessionNumber {
+                // An export from a session that has since been cleared isn't added to the new one.
                 let output = job.output.standardizedFileURL
                 // Saving over an earlier video makes it the newest again.
                 sessionOutputs.removeAll { $0 == output }
@@ -1451,7 +1472,7 @@ final class StitchModel {
         case .done: log("Saved “\(export.name)”\(took)")
         case let .failed(message):
             log("“\(export.name)” failed\(took): \(message)")
-            if export.session == sessionNumber {
+            if !export.isSingle, export.session == sessionNumber {
                 state = .failed(message)
             }
         case .cancelled: log("Canceled “\(export.name)”\(took)")
