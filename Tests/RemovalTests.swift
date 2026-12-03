@@ -161,12 +161,36 @@ import Testing
         let video = folder.file("Demo combined.mp4")
         try Data().write(to: video)
         model.sessionOutputs = [video]
-        #expect(model.hasBottomBar)
+        #expect(model.showsSavedLine)
         let prompt = model.clearPrompt
         #expect(prompt.choices.map(\.label) == ["Keep Files", "Move Video to Trash"])
         #expect(prompt.message.contains("“Demo combined.mp4”"))
         model.clearSession(.moveEverything)
         #expect(!FileManager.default.fileExists(atPath: video.path))
-        #expect(!model.hasBottomBar || model.notice != nil)
+        #expect(!model.showsSavedLine)
+    }
+
+    @Test func theStatusLineShowsTheMostImportantMessage() throws {
+        #expect(model.barStatus == nil && !model.hasBottomBar)
+        try addClips(["1.mov", "2.mov"])
+        #expect(model.barStatus == .summary)
+        model.startWatching(in: folder.url)
+        defer { model.stopWatching() }
+        #expect(model.barStatus == .watching)
+        let export = Export(output: folder.file("out.mp4"), items: model.items, size: .p1080, quality: .standard, texts: [],
+                            joins: false, session: 0)
+        model.exports = [export]
+        #expect(model.barStatus == .saving)
+        model.remove([model.clips[0].id])
+        #expect(model.barStatus == .notice)
+        model.warning = "Couldn't move to the Trash"
+        #expect(model.barStatus == .warning)
+        model.state = .failed("Couldn't combine the clips")
+        #expect(model.barStatus == .failed)
+        model.state = .idle
+        model.warning = nil
+        model.notice = nil
+        export.status = .done(outputBytes: 1)
+        #expect(model.barStatus == .watching)
     }
 }

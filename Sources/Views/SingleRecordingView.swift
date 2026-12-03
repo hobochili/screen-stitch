@@ -381,21 +381,14 @@ struct SingleBottomBar: View {
         @Bindable var settings = model
         HStack(spacing: 16) {
             Toggle("Record Microphone", isOn: $settings.recordMicrophone)
+                .fixedSize()
                 .help("Adds your voice to new recordings. Sound your Mac plays isn't recorded.")
             Toggle("Keep Original", isOn: $settings.keepsOriginals)
+                .fixedSize()
                 .help("Off: each recording is deleted once its MP4 is saved. On: the recording stays beside the MP4.")
             HideTextButton()
             Spacer(minLength: 8)
-            Picker("Resolution", selection: $settings.outputSize) {
-                ForEach(OutputSize.allCases) { Text($0.label).tag($0) }
-            }
-            .fixedSize()
-            .help("The video's maximum size; 1080p suits most uses. Recordings smaller than that aren't enlarged.")
-            Picker("Quality", selection: $settings.quality) {
-                ForEach(Quality.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .fixedSize()
-            .help("Higher quality makes a larger file")
+            OutputMenu(help: "The video's maximum size and quality. 1080p suits most uses. Recordings smaller than that aren't enlarged. Higher quality makes a larger file.")
         }
         .toggleStyle(.checkbox)
         .disabled(model.recording.isRecording)

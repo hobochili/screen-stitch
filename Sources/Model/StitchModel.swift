@@ -53,7 +53,7 @@ final class StitchModel {
     var sessionOutputs: [URL] = [] {
         didSet { scheduleSave() }
     }
-    // Which saved video the bottom bar's Saved line shows, when there are several. Nil means the newest.
+    // Which saved video the Saved line shows, when there are several. Nil means the newest.
     var shownVideo: URL?
     // Where the session is kept between launches. Tests use a file of their own, or none.
     @ObservationIgnored var sessionFile = SavedSession.defaultFile
@@ -84,6 +84,7 @@ final class StitchModel {
     }
     var state: EncodeState = .idle {
         didSet {
+            showsErrorDetails = false
             if case .done = state {
                 return
             }
@@ -116,7 +117,10 @@ final class StitchModel {
     }
 
     private(set) var removal: Removal?
-    var warning: String?
+    var warning: String? {
+        didSet { showsErrorDetails = false }
+    }
+    var showsErrorDetails = false
     var isDropTargeted = false
     var watchFolder: URL?
     var thumbnails: [UUID: NSImage] = [:]
@@ -234,8 +238,24 @@ final class StitchModel {
     var isProbing: Bool { !probing.isEmpty }
     var isWatching: Bool { watchFolder != nil }
     var hasBottomBar: Bool {
-        !clips.isEmpty || isWatching || warning != nil || notice != nil || state != .idle || recording.isCapturing
-            || !savedVideos.isEmpty || !activeHiddenText.isEmpty || isExporting
+        !clips.isEmpty || barStatus != nil
+    }
+
+    enum BarStatus: Hashable {
+        case recording, failed, warning, notice, saving, watching, redaction, summary
+    }
+
+    // The bottom bar's one status line, most important first. A notice outranks saving because it lasts only a few
+    // seconds and may offer Undo, which a long export would otherwise hide.
+    var barStatus: BarStatus? {
+        if recording.isCapturing { return .recording }
+        if case .failed = state { return .failed }
+        if warning != nil { return .warning }
+        if notice != nil { return .notice }
+        if isExporting { return .saving }
+        if isWatching { return .watching }
+        if clips.isEmpty { return activeHiddenText.isEmpty ? nil : .redaction }
+        return .summary
     }
 
     // Every video saved this session that's still there, newest first. Unlike existingOutputs, this includes one added
@@ -303,8 +323,10 @@ final class StitchModel {
         panel.allowedContentTypes = [.movie]
         panel.message = "Choose the videos to add"
         panel.prompt = "Add"
-        guard panel.runModal() == .OK else { return }
-        add(panel.urls)
+        present(panel) { [weak self] response in
+            guard response == .OK else { return }
+            self?.add(panel.urls)
+        }
     }
 
     func add(_ urls: [URL]) {
@@ -550,6 +572,34 @@ final class StitchModel {
         NSApp.windows.first { $0.identifier?.rawValue == "main" }
     }
 
+    // Where a dialog opens as a sheet: the window in front, or its own sheet if it has one, since a window takes a
+    // second sheet only once the first has closed. Panels such as Quick Look don't take sheets.
+    private var sheetWindow: NSWindow? {
+        let key = NSApp.keyWindow.flatMap { $0.isSheet || !($0 is NSPanel) ? $0 : nil }
+        guard var window = key ?? mainWindow, window.isVisible else { return nil }
+        while let sheet = window.attachedSheet {
+            window = sheet
+        }
+        return window
+    }
+
+    // Opens the alert as a sheet, or on its own when no window can take one.
+    private func present(_ alert: NSAlert, then handle: @escaping (NSApplication.ModalResponse) -> Void) {
+        if let window = sheetWindow {
+            alert.beginSheetModal(for: window, completionHandler: handle)
+        } else {
+            handle(alert.runModal())
+        }
+    }
+
+    private func present(_ panel: NSSavePanel, then handle: @escaping (NSApplication.ModalResponse) -> Void) {
+        if let window = sheetWindow {
+            panel.beginSheetModal(for: window, completionHandler: handle)
+        } else {
+            handle(panel.runModal())
+        }
+    }
+
     func openScreenRecordingSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
@@ -576,8 +626,10 @@ final class StitchModel {
         panel.directoryURL = recordingsFolder
         panel.prompt = "Choose"
         panel.message = "Choose where to save new recordings"
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        recordingsFolder = folder
+        present(panel) { [weak self] response in
+            guard response == .OK, let folder = panel.url else { return }
+            self?.recordingsFolder = folder
+        }
     }
 
     func showRecordingsFolder() {
@@ -608,8 +660,10 @@ final class StitchModel {
         panel.directoryURL = watchFolder
         panel.message = "Choose a folder to watch for new screen recordings"
         panel.prompt = "Watch"
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        startWatching(in: folder)
+        present(panel) { [weak self] response in
+            guard response == .OK, let folder = panel.url else { return }
+            self?.startWatching(in: folder)
+        }
     }
 
     // A file is added once its size stops changing, so recordings still being written are skipped until finished.
@@ -777,10 +831,12 @@ final class StitchModel {
         alert.addButton(withTitle: "Remove from List").keyEquivalent = "\r"
         alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: remove(ids)
-        case .alertSecondButtonReturn: trash(ids)
-        default: break
+        present(alert) { [weak self] response in
+            switch response {
+            case .alertFirstButtonReturn: self?.remove(ids)
+            case .alertSecondButtonReturn: self?.trash(ids)
+            default: break
+            }
         }
     }
 
@@ -1087,9 +1143,11 @@ final class StitchModel {
             }
         }
         alert.addButton(withTitle: "Cancel")
-        let choice = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        guard prompt.choices.indices.contains(choice) else { return }
-        clearSession(prompt.choices[choice].action)
+        present(alert) { [weak self] response in
+            let choice = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            guard prompt.choices.indices.contains(choice) else { return }
+            self?.clearSession(prompt.choices[choice].action)
+        }
     }
 
     // Only files the session knows about are moved: its clips and the videos combined from them.
@@ -1160,14 +1218,16 @@ final class StitchModel {
         panel.directoryURL = first.url.deletingLastPathComponent()
         panel.nameFieldStringValue = first.url.deletingPathExtension().lastPathComponent + (single ? " compressed.mp4" : " combined.mp4")
         panel.message = single ? "Choose where to save the compressed video" : "Choose where to save the combined video"
-        guard panel.runModal() == .OK, let output = panel.url?.standardizedFileURL else { return }
-        guard !clips.contains(where: { $0.url == output }) else {
-            state = .failed(single
-                ? "That file is the clip being compressed. Choose a different name or folder."
-                : "That file is one of the clips being combined. Choose a different name or folder.")
-            return
+        present(panel) { [weak self] response in
+            guard let self, response == .OK, let output = panel.url?.standardizedFileURL else { return }
+            guard !clips.contains(where: { $0.url == output }) else {
+                state = .failed(single
+                    ? "That file is the clip being compressed. Choose a different name or folder."
+                    : "That file is one of the clips being combined. Choose a different name or folder.")
+                return
+            }
+            encode(to: output, compressing: compressing)
         }
-        encode(to: output, compressing: compressing)
     }
 
     // Adds an export of the session as it is now to the queue. The session can change straight away.

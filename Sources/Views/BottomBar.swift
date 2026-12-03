@@ -1,13 +1,50 @@
 import SwiftUI
 
+// One status line beside the output settings and Combine, in a single row at every width, so the bar keeps its height
+// and the list above doesn't move.
 struct BottomBar: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
-        @Bindable var settings = model
-        VStack(alignment: .leading, spacing: 12) {
-            switch model.recording.state {
-            case let .recording(since):
+        HStack(spacing: 16) {
+            StatusLine()
+            if !model.clips.isEmpty {
+                HStack(spacing: 12) {
+                    OutputMenu(help: "The video's maximum size and quality. 1080p suits most uses. Clips smaller than the video aren't enlarged. They're centered with black bars around them. Higher quality makes a larger file.")
+                    CombineButton()
+                }
+                .fixedSize()
+                .disabled(model.recording.isRecording || model.tools == nil)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+// The most important of what's going on, as the model ranks it, one line high.
+struct StatusLine: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        let status = model.barStatus
+        ZStack(alignment: .leading) {
+            if let status {
+                content(status)
+                    .id(status)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+        .font(.callout)
+        .controlSize(.small)
+        .animation(.snappy, value: status)
+    }
+
+    @ViewBuilder private func content(_ status: StitchModel.BarStatus) -> some View {
+        switch status {
+        case .recording:
+            if case let .recording(since) = model.recording.state {
                 HStack(spacing: 8) {
                     Image(systemName: "record.circle.fill")
                         .foregroundStyle(.red)
@@ -17,105 +54,167 @@ struct BottomBar: View {
                     }
                     Button("Stop") { model.recording.stopRecording() }
                 }
-            default:
-                EmptyView()
             }
-            ExportsLine()
-            StatusView()
-            if model.showsSavedLine {
-                SavedVideosLine()
+        case .failed:
+            if case let .failed(message) = model.state {
+                ErrorLine(message: message) { model.state = .idle }
             }
-            if let folder = model.watchFolder {
-                HStack(spacing: 6) {
-                    Image(systemName: "eye")
-                        .foregroundStyle(.secondary)
-                    Text(verbatim: "Watching \(folder.lastPathComponent) for new screen recordings")
-                        .foregroundStyle(.secondary)
-                    Button("Change…") { model.chooseWatchFolder() }
-                    Button("Stop Watching") { model.stopWatching() }
-                }
-                .font(.caption)
-                .controlSize(.small)
-            }
-            if model.clips.isEmpty {
-                HidingTextLine()
-            }
+        case .warning:
             if let warning = model.warning {
-                Label {
-                    Text(verbatim: warning)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
-                .font(.callout)
+                ErrorLine(message: warning) { model.warning = nil }
             }
+        case .notice:
             if let notice = model.notice {
                 HStack(spacing: 8) {
                     Text(verbatim: notice)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(notice)
                     if let removal = model.removal {
-                        if !removal.trashed.isEmpty {
-                            Button("Put Back") { model.putBack() }
-                        } else {
-                            if model.canTrashRemoved {
-                                Button("Move to Trash") { model.trashRemoved() }
+                        Group {
+                            if !removal.trashed.isEmpty {
+                                Button("Put Back") { model.putBack() }
+                            } else {
+                                if model.canTrashRemoved {
+                                    Button("Move to Trash") { model.trashRemoved() }
+                                }
+                                Button("Undo") { model.undoRemoval() }
                             }
-                            Button("Undo") { model.undoRemoval() }
                         }
+                        .fixedSize()
                     }
                 }
-                .font(.caption)
-                .controlSize(.small)
             }
-            let summary = Text(verbatim: model.summary)
+        case .saving:
+            ExportsLine()
+        case .watching:
+            if let folder = model.watchFolder {
+                HStack(spacing: 6) {
+                    Image(systemName: "eye")
+                    Text(verbatim: "Watching \(folder.lastPathComponent)")
+                        .lineLimit(1)
+                        .help("Watching \(displayPath(folder)) for new screen recordings")
+                    Group {
+                        Button("Change…") { model.chooseWatchFolder() }
+                        Button("Stop Watching") { model.stopWatching() }
+                    }
+                    .fixedSize()
+                }
+                .foregroundStyle(.secondary)
+            }
+        case .redaction:
+            HidingTextLine(showsNote: false, font: .callout)
+        case .summary:
+            Text(verbatim: model.summary)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            let controls = HStack(spacing: 16) {
-                Picker("Resolution", selection: $settings.outputSize) {
-                    ForEach(OutputSize.allCases) { Text($0.label).tag($0) }
-                }
-                .fixedSize()
-                .help("The video's maximum size; 1080p suits most uses. Clips smaller than the video aren't enlarged. They're centered with black bars around them.")
-                Picker("Quality", selection: $settings.quality) {
-                    ForEach(Quality.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .fixedSize()
-                .help("Higher quality makes a larger file")
-                if model.canCombineWithoutCompressing {
-                    Menu {
-                        Button("Combine Without Compressing…") { model.chooseOutputAndEncode(compressing: false) }
-                    } label: {
-                        Text("Combine & Compress…")
-                    } primaryAction: {
-                        model.chooseOutputAndEncode()
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize()
-                    .disabled(model.isProbing)
-                } else {
-                    Button(model.clips.count == 1 ? "Compress…" : "Combine & Compress…") { model.chooseOutputAndEncode() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(model.clips.isEmpty || model.isProbing)
-                }
-            }
-            .fixedSize()
-            if !model.clips.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        summary.fixedSize()
-                        Spacer()
-                        controls
-                    }
-                    VStack(alignment: .trailing, spacing: 10) {
-                        summary.frame(maxWidth: .infinity, alignment: .leading)
-                        controls
-                    }
-                }
-                .disabled(model.recording.isRecording || model.tools == nil)
-            }
+                .help(model.summary)
         }
-        .padding()
+    }
+}
+
+// An error on one line. A long one opens in full from Details, and the ✕ puts it away.
+struct ErrorLine: View {
+    @Environment(StitchModel.self) private var model
+    let message: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            let firstLine = message.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? message
+            if firstLine == message {
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: message)
+                        .fixedSize()
+                    shortened(firstLine)
+                }
+            } else {
+                shortened(firstLine)
+            }
+            Spacer(minLength: 0)
+            Button(action: dismiss) {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.tertiary)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+    }
+
+    private func shortened(_ line: String) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: line)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Button("Details…") { model.showsErrorDetails = true }
+                .fixedSize()
+                .popover(isPresented: Binding(get: { model.showsErrorDetails }, set: { model.showsErrorDetails = $0 }), arrowEdge: .top) {
+                    ScrollView {
+                        Text(verbatim: message)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                    }
+                    .frame(width: 440)
+                    .frame(maxHeight: 320)
+                }
+        }
+        .help(message)
+    }
+}
+
+// Resolution and quality in one menu, named by what's chosen.
+struct OutputMenu: View {
+    @Environment(StitchModel.self) private var model
+    let help: String
+
+    var body: some View {
+        @Bindable var settings = model
+        Menu {
+            Picker("Resolution", selection: $settings.outputSize) {
+                ForEach(OutputSize.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("Quality", selection: $settings.quality) {
+                ForEach(Quality.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Text(verbatim: "\(model.outputSize.label) · \(model.quality.rawValue)")
+        }
+        .fixedSize()
+        .help(help)
+    }
+}
+
+// Return combines, whether or not the arrow offers Combine Without Compressing.
+struct CombineButton: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        if model.canCombineWithoutCompressing {
+            Menu {
+                Button("Combine Without Compressing…") { model.chooseOutputAndEncode(compressing: false) }
+            } label: {
+                Text("Combine & Compress…")
+            } primaryAction: {
+                model.chooseOutputAndEncode()
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .fixedSize()
+            .disabled(model.isProbing)
+        } else {
+            Button(model.clips.count == 1 ? "Compress…" : "Combine & Compress…") { model.chooseOutputAndEncode() }
+                .keyboardShortcut(.defaultAction)
+                .fixedSize()
+                .disabled(model.clips.isEmpty || model.isProbing)
+        }
     }
 }
 
@@ -123,6 +222,8 @@ struct BottomBar: View {
 // remembered from an earlier session is hard to miss. The search's state keeps its room when the names are cut short.
 struct HidingTextLine: View {
     @Environment(StitchModel.self) private var model
+    var showsNote = true
+    var font = Font.caption
 
     var body: some View {
         if let status = model.hidingStatus {
@@ -142,7 +243,7 @@ struct HidingTextLine: View {
                                 .layoutPriority(1)
                         }
                     }
-                    if let note = status.note {
+                    if showsNote, let note = status.note {
                         Text(verbatim: note)
                             .foregroundStyle(.orange)
                             .padding(.leading, 22)
@@ -150,7 +251,7 @@ struct HidingTextLine: View {
                 }
             }
             .buttonStyle(.plain)
-            .font(.caption)
+            .font(font)
             .help("Change what's redacted")
         }
     }
@@ -226,14 +327,43 @@ struct SavedVideosLine: View {
     }
 }
 
-struct StatusView: View {
+// The video this session saved, pinned at the top: the full card just after Combine, then the Saved line once the list
+// changes.
+struct SavedVideoBanner: View {
+    @Environment(StitchModel.self) private var model
+    let insets: EdgeInsets
+
+    private enum Shown: Hashable {
+        case none, card, line
+    }
+
+    var body: some View {
+        let shown: Shown = if case .done = model.state { .card } else if model.showsSavedLine { .line } else { .none }
+        VStack(spacing: 0) {
+            switch shown {
+            case .none:
+                EmptyView()
+            case .card:
+                SavedVideoCard()
+                    .padding(insets)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            case .line:
+                VStack(alignment: .leading, spacing: 4) {
+                    SavedVideosLine()
+                }
+                .padding(insets)
+                .transition(.opacity)
+            }
+        }
+        .animation(.snappy, value: shown)
+    }
+}
+
+struct SavedVideoCard: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
-        switch model.state {
-        case .idle:
-            EmptyView()
-        case let .done(output, outputBytes, inputBytes):
+        if case let .done(output, outputBytes, inputBytes) = model.state {
             HStack(spacing: 14) {
                 Button {
                     model.previewOutput()
@@ -283,22 +413,11 @@ struct StatusView: View {
                                 Button("Check Redactions…") { model.checkHiddenText(in: output) }
                             }
                         }
-                        Button("Clear Session") { model.clearSession() }
-                            .help("Start a new session. You can choose to move its files to the Trash.")
                     }
                 }
             }
             .padding(12)
             .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-        case let .failed(message):
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(verbatim: message)
-                    .font(.callout)
-                    .lineLimit(8)
-                    .textSelection(.enabled)
-            }
         }
     }
 

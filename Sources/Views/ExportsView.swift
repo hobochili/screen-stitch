@@ -1,25 +1,38 @@
 import SwiftUI
 
-// The export in progress and how many wait behind it. Details lists every export, as Safari lists its downloads.
+// The export in progress and how many wait behind it, on one line. Details lists every export, as Safari lists its
+// downloads, and drops out when the line is short of room.
 struct ExportsLine: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
         if let export = model.runningExport ?? model.exports.first(where: { $0.status == .waiting }) {
             let waiting = model.exports.filter { $0.status == .waiting && $0 !== export }.count
-            HStack(spacing: 12) {
-                ProgressView(value: export.progress)
-                    .frame(maxWidth: 200)
-                Text(verbatim: "Saving “\(export.name)” · \(export.statusText)" + (waiting == 0 ? "" : " · \(waiting) more waiting"))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                // Opens the list from the toolbar's Exports button.
-                Button("Details") { model.showsExports.toggle() }
+            let text = "Saving · \(export.statusText)" + (waiting == 0 ? "" : " · \(waiting) more waiting")
+            ViewThatFits(in: .horizontal) {
+                line(export, text, details: true)
+                line(export, text, details: false)
+            }
+        }
+    }
+
+    private func line(_ export: Export, _ text: String, details: Bool) -> some View {
+        HStack(spacing: 10) {
+            ProgressView(value: export.progress)
+                .frame(width: 100)
+            Text(verbatim: text)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(minWidth: details ? 160 : 0, idealWidth: details ? 160 : nil, maxWidth: .infinity, alignment: .leading)
+                .help("Saving “\(export.name)”")
+            Group {
+                if details {
+                    Button("Details") { model.showsExports.toggle() }
+                }
                 Button("Cancel") { model.cancel(export) }
             }
+            .fixedSize()
         }
     }
 }

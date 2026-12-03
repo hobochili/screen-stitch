@@ -7,6 +7,7 @@ struct ClipList: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             ClipListHeader()
+            SavedVideoBanner(insets: EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
             Divider()
             let numbers = Dictionary(uniqueKeysWithValues: model.clips.enumerated().map { ($1.id, $0 + 1) })
             List(selection: $model.selection) {
@@ -56,13 +57,9 @@ struct ClipListHeader: View {
                     .fixedSize()
                     .disabled(model.isDateOrdered || model.clips.count < 2)
                     .help("Put the clips back in the order they were recorded")
-                // The saved video's card has its own Clear Session.
-                if case .done = model.state {
-                } else {
-                    Button("Clear Session") { model.clearSession() }
-                        .fixedSize()
-                        .help("Start a new session. You can choose to move its files to the Trash.")
-                }
+                Button("Clear Session") { model.clearSession() }
+                    .fixedSize()
+                    .help("Start a new session. You can choose to move its files to the Trash.")
             }
             HidingTextLine()
         }

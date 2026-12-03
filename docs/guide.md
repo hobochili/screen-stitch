@@ -12,9 +12,11 @@ launches (see [Starting over](#starting-over)).
 Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…** below it. After
 that, it shows the list of clips. **Title Cards**, **Redact Text…**, **Sort by Date** and **Clear Session** are in the
 header above the list, and **Record Another** is just below it. The bottom bar, along the bottom of the window, is where
-you choose **Resolution** and **Quality** and combine the clips. The toolbar at the top has **Record Microphone**,
-**Watch for Recordings** and **Add Videos…**, and **Exports** once you've combined something. Until you have a clip,
-**Watch for Recordings** is only in the File menu.
+you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
+first, then a note about what you just did, then the video being saved, then the folder being watched, and otherwise a
+summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
+toolbar at the top has **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once you've
+combined something. Until you have a clip, **Watch for Recordings** is only in the File menu.
 
 ## Recording
 
@@ -104,7 +106,7 @@ Turn off **Use from any app** to disable both shortcuts and the Esc that cancels
   recordings from the macOS Screenshot toolbar (⇧⌘5). The list can be empty. Each recording is added as soon as it
   finishes. Screen Stitch watches the folder the toolbar saves to (its Options › Save to setting, which is
   the Desktop unless you've changed it) and ignores videos already there. While it watches, the bottom bar says "Watching
-  Desktop for new screen recordings" and has **Change…** to watch a different folder and **Stop Watching**.
+  Desktop" and has **Change…** to watch a different folder and **Stop Watching**.
 
 ## Arranging clips
 
@@ -205,17 +207,18 @@ was redacted. Play the video through to check the text really isn't in it before
 
 ## Combining
 
-Choose a **Resolution** and **Quality** in the bottom bar. The defaults suit most videos, and
+Choose a resolution and quality from the menu beside **Combine & Compress…**, which shows the current choice, for
+example **1080p · Standard**. The defaults suit most videos, and
 [How it works](how-it-works.md#resolution-and-quality) explains the options. Screen Stitch remembers both for next time.
 Then click **Combine & Compress…** and choose where to save the video. With only one clip, the button says
 **Compress…**.
 
 Combining doesn't lock the window. Screen Stitch takes a snapshot of the list as it is now and saves the video in the
 background, so you can clear the session, record and combine again while it works. Videos are saved one at a time, in
-the order you started them. The bottom bar shows the one being saved, for example "Saving “Demo.mp4” · Compressing · 40%
-· about 2 minutes left · 1 more waiting". **Cancel** stops it and deletes the unfinished file.
+the order you started them. The bottom bar shows the one being saved, for example "Saving · Compressing · 40% · about 2
+minutes left · 1 more waiting". Point at it to see the video's name. **Cancel** stops it and deletes the unfinished file.
 
-**Details** in the bottom bar, or **Exports** in the toolbar, opens the **Exports** list: every video since you opened
+**Details** in the bottom bar (when the window is wide enough), or **Exports** in the toolbar, opens the **Exports** list: every video since you opened
 Screen Stitch, with what it's doing, a button to cancel it, and **Show in Finder** once it's saved. **Clear Finished**
 empties the finished ones. **Show Log** opens the **Export Log**, which is also in the Window menu. It lists what
 searches and exports did, with the time of each step, which helps when something is slow or fails. **Copy All** copies
@@ -227,9 +230,9 @@ session. A video being saved also keeps its clips in place. See [Removing clips]
 Before it starts, Screen Stitch checks that every clip's file is still there. If one was moved, renamed or deleted, the
 bottom bar names it. Remove it from the list, or add it again from where it is now.
 
-When it's done, the bottom bar shows the saved video and its size compared with the clips, with **Show in Finder**,
-**Open** and **Share…**. **Share…** opens the macOS share menu. You can also drag the video's thumbnail into Mail,
-Messages, a Finder window or any other app that takes files.
+When it's done, a card at the top of the list shows the saved video and its size compared with the clips, with **Show in
+Finder**, **Open** and **Share…**. **Share…** opens the macOS share menu. You can also drag the video's thumbnail into
+Mail, Messages, a Finder window or any other app that takes files.
 
 That card stays until you change the list. Then a smaller **Saved** line takes its place, with the video's name, size
 and time, plus **Show in Finder**, **Open** and **Share…**. You can drag the name out like the thumbnail. If you've saved
@@ -285,7 +288,7 @@ into Slack, Mail or Messages. You can record again while one compresses. Recordi
 - **Recent Videos** lists the newest MP4s in the recordings folder, with buttons to share them or show them in the Finder.
 - **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
   compressing fails or you cancel it, the recording stays in the recordings folder.
-- **Resolution**, **Quality**, **Record Microphone** and **Redact Text…** work as they do in Stitch Clips.
+- The resolution and quality menu, **Record Microphone** and **Redact Text…** work as they do in Stitch Clips.
 - The clip list, title cards, **Add Videos…** and **Watch for Recordings** are only in Stitch Clips. Switching modes
   leaves that session as it was.
 

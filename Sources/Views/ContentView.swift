@@ -30,13 +30,16 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.mode == .stitch, model.hasBottomBar {
-                VStack(spacing: 0) {
+            let shows = model.mode == .stitch && model.hasBottomBar
+            VStack(spacing: 0) {
+                if shows {
                     Divider()
                     BottomBar()
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .background(.background)
             }
+            .background(.background)
+            .animation(.snappy, value: shows)
         }
         .frame(minWidth: 720, minHeight: 560)
         .overlay {
@@ -148,6 +151,7 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            SavedVideoBanner(insets: EdgeInsets(top: 16, leading: 0, bottom: 0, trailing: 0))
             Spacer()
             VStack(spacing: 8) {
                 Text("Record clips, then stitch them into one video")
