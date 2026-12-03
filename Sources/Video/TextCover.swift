@@ -3,12 +3,62 @@
 // Writes a copy of a clip with hidden text covered by solid boxes, for FFmpeg to use in place of the original. Sound is
 // copied as it is.
 enum TextCover {
-    // The box drawn over a track's box, in pixels from the top left. The padding covers slivers of letters at the edges
-    // and stops short of the next word or line.
+    // A track's box with padding, in pixels from the top left. The padding covers slivers of letters at the edges, and
+    // looks are compared over this area.
     static func rect(for box: CGRect, characters: Int, width: Double, height: Double) -> CGRect {
         let rect = CGRect(x: box.minX * width, y: box.minY * height, width: box.width * width, height: box.height * height)
         let across = max(3, rect.width / Double(max(characters, 1)) * 0.4), down = max(3, rect.height * 0.3)
         return rect.insetBy(dx: -across, dy: -down).integral
+    }
+
+    // The drawn part of `rect`, the padded box around `box`, both in pixels from the top left. Sideways padding stops
+    // halfway across the gap to the next word on the line, a pixel past the text's own ink at least.
+    static func fitted(_ rect: CGRect, around box: CGRect, in frame: TextLook.Frame) -> CGRect {
+        let x0 = max(Int(rect.minX), 0), x1 = min(Int(rect.maxX), frame.width)
+        let y0 = max(Int(box.minY.rounded(.down)), 0), y1 = min(Int(box.maxY.rounded(.up)), frame.height)
+        let b0 = max(Int(box.minX.rounded(.down)), x0) - x0, b1 = min(Int(box.maxX.rounded(.up)), x1) - x0
+        guard x1 - x0 >= 4, y1 > y0, b1 > b0 else { return rect }
+        let count = x1 - x0
+        var band: [Double] = []
+        band.reserveCapacity(count * (y1 - y0))
+        for y in y0..<y1 {
+            for x in x0..<x1 { band.append(frame.brightness(x, y)!) }
+        }
+        // The padding's top and bottom rows show the background, since glyphs can fill most of the text's own rows.
+        let top = max(Int(rect.minY), 0), bottom = min(Int(rect.maxY), frame.height) - 1
+        guard bottom > top else { return rect }
+        let edges = (x0..<x1).flatMap { [frame.brightness($0, top)!, frame.brightness($0, bottom)!] }
+        let background = edges.sorted()[edges.count / 2]
+        var columns = [Double](repeating: 0, count: count)
+        for (index, value) in band.enumerated() {
+            columns[index % count] = max(columns[index % count], abs(value - background))
+        }
+        // Text too faint to tell from the background keeps the full padding.
+        let strongest = columns[b0..<b1].max() ?? 0
+        guard strongest >= 24 else { return rect }
+        let ink = columns.map { $0 >= strongest / 4 }
+        guard let first = ink[b0..<b1].firstIndex(of: true), let last = ink[b0..<b1].lastIndex(of: true) else { return rect }
+        // Letters within a word sit closer than this, so a narrower gap may still be the text's own.
+        let gap = max(2, Int((box.height * 0.15).rounded()))
+        var minX = rect.minX, maxX = rect.maxX
+        if let right = neighbour(ink, from: last, step: 1, gap: gap) {
+            maxX = min(maxX, Double(x0 + max(right.own + 2, (right.own + right.next) / 2 + 1)))
+        }
+        if let left = neighbour(ink, from: first, step: -1, gap: gap) {
+            minX = max(minX, Double(x0 + min(left.own - 1, (left.own + left.next + 1) / 2)))
+        }
+        return CGRect(x: minX, y: rect.minY, width: maxX - minX, height: rect.height)
+    }
+
+    // From an inked column, the last column of that run of ink and the first inked column past a blank gap at least
+    // `gap` wide. Nil when the ink runs on to the end, or nothing follows the gap.
+    private static func neighbour(_ ink: [Bool], from start: Int, step: Int, gap: Int) -> (own: Int, next: Int)? {
+        var own = start
+        while ink.indices.contains(own + step), ink[own + step] { own += step }
+        var next = own + step
+        while ink.indices.contains(next), !ink[next] { next += step }
+        guard ink.indices.contains(next), abs(next - own) - 1 >= gap else { return nil }
+        return (own, next)
     }
 
     static func write(_ source: URL, covering tracks: [TextTrack], to output: URL,
@@ -189,21 +239,23 @@ enum TextCover {
         var drawn: [CGRect] = []
         for (index, box, early) in boxes {
             let track = tracks[index]
-            let rect = rect(for: box, characters: track.text.count, width: Double(width), height: Double(height))
+            let padded = Self.rect(for: box, characters: track.text.count, width: Double(width), height: Double(height))
             if early {
-                guard let look = firstLooks[index], look.matches(frame, rect) else { continue }
+                guard let look = firstLooks[index], look.matches(frame, padded) else { continue }
             } else if track.isSighted(at: time) {
-                looks[index] = TextLook(frame, rect)
+                looks[index] = TextLook(frame, padded)
             } else if let span = track.span(at: time) {
                 // Text that jumped between two readings gets one box over both places.
                 drawn.append(Self.rect(for: span, characters: track.text.count, width: Double(width), height: Double(height)))
                 continue
             } else if track.isBetweenCloseReadings(at: time) {
                 // Drawn whatever the picture, since text fading or highlighted between readings may not look as it did.
-            } else if let look = time > track.sightings[0].time ? looks[index] : firstLooks[index], !look.matches(frame, rect) {
+            } else if let look = time > track.sightings[0].time ? looks[index] : firstLooks[index], !look.matches(frame, padded) {
                 continue
             }
-            drawn.append(rect)
+            let pixels = CGRect(x: box.minX * Double(width), y: box.minY * Double(height), width: box.width * Double(width),
+                                height: box.height * Double(height))
+            drawn.append(Self.fitted(padded, around: pixels, in: frame))
         }
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         for rect in drawn {

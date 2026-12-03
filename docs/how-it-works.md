@@ -72,7 +72,8 @@ using AVFoundation. A box stays up through frames where its text went unread. Wi
 it stays whatever the picture shows, as when the text fades or is highlighted. Otherwise it starts half a second early,
 or up to 10 seconds early for text that sat still, and stays only where the picture matches the text as it was read.
 Text that jumps between two readings, as a page does when scrolled a notch, gets one box over both places until the
-second. The boxes are drawn into the decoded frames before they're re-encoded, so no original pixels remain under them.
+second. Each box reaches a few pixels past its text, but stops halfway to the next word on the line. The boxes are
+drawn into the decoded frames before they're re-encoded, so no original pixels remain under them.
 They can't be recovered from the saved video. The sound is copied as it is. FFmpeg then compresses those copies like any
 other clip, and Screen Stitch deletes them afterwards. The original clips are never modified.
 

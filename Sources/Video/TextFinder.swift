@@ -65,7 +65,7 @@ struct TextTrack: Hashable, Sendable, Codable {
     }
 
     // Quick and careful readings box the same text at slightly different spots and sizes, so boxes would flicker. Each
-    // still stretch gets one box covering all its readings, at the typical reading's height so it stays on its line.
+    // still stretch gets one box covering its readings, at the typical reading's height so it stays on its line.
     func steadied() -> TextTrack {
         var runs: [(first: Int, last: Int, box: CGRect)] = []
         for (index, sighting) in sightings.enumerated() {
@@ -85,13 +85,17 @@ struct TextTrack: Hashable, Sendable, Codable {
             // Careful readings' taller boxes take in the line spacing, so height comes from the typical reading instead.
             let height = middle(boxes.map(\.height))
             let minY = (boxes.map(\.midY).min() ?? 0) - height / 2, maxY = (boxes.map(\.midY).max() ?? 0) + height / 2
-            let minX = boxes.map(\.minX).min() ?? 0, maxX = boxes.map(\.maxX).max() ?? 0
+            // The odd reading takes in a letter of the next word, so a long stretch leaves out its widest 1% on each side.
+            let stray = boxes.count / 100
+            let minX = boxes.map(\.minX).sorted()[stray], maxX = boxes.map(\.maxX).sorted(by: >)[stray]
             runs[index].box = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
         }
         var steady = self
         for run in runs {
             let from = sightings[run.first].time - Self.lead, to = sightings[run.last].time + Self.lead
-            let near = runs.filter { sightings[$0.last].time >= from && sightings[$0.first].time <= to }
+            // Text that sits still for a while keeps its own box. Moving text takes the size of the stretches around it.
+            let near = sightings[run.last].time - sightings[run.first].time > 2 * Self.lead ? [run]
+                : runs.filter { sightings[$0.last].time >= from && sightings[$0.first].time <= to }
             let width = near.map(\.box.width).max() ?? run.box.width
             let height = near.map(\.box.height).max() ?? run.box.height
             let box = CGRect(x: run.box.midX - width / 2, y: run.box.midY - height / 2, width: width, height: height)
