@@ -2,3 +2,7 @@ version: 1
 name: Screen Stitch
 workspaces:
   base: origin/main
+  land:
+    push: true
+    check: ./test.sh
+    then: ./build.sh --install

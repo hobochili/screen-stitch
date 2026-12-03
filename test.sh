@@ -16,6 +16,10 @@ if [[ "${1:-}" == "--capture" ]]; then
 fi
 
 developer=$(xcode-select -p)
+# Xcode keeps Swift Testing elsewhere, so use the Command Line Tools when Xcode is the one selected.
+if [[ ! -d "$developer/Library/Developer/Frameworks/Testing.framework" ]]; then
+  developer=/Library/Developer/CommandLineTools
+fi
 frameworks="$developer/Library/Developer/Frameworks"
 libraries="$developer/Library/Developer/usr/lib"
 plugins="$developer/usr/lib/swift/host/plugins/testing"
