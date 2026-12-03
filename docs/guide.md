@@ -3,7 +3,7 @@
 [Recording](#recording) · [Shortcuts](#shortcuts) · [Adding clips](#adding-clips-you-already-have) ·
 [Arranging clips](#arranging-clips) · [Removing clips](#removing-clips) · [Title cards](#title-cards) ·
 [Redacting text](#redacting-text) · [Combining](#combining) · [Starting over](#starting-over) ·
-[Troubleshooting](#troubleshooting)
+[Single Recording](#single-recording) · [Troubleshooting](#troubleshooting)
 
 A **session** is the clips in the list plus the video you save from them. Record or add clips, put them in order, then
 combine them. When you're done, click **Clear Session** to start the next one. Screen Stitch keeps your session between
@@ -268,6 +268,26 @@ That video keeps saving after the session is cleared.
 
 If you quit while a video is still being saved, Screen Stitch asks first. Quitting stops it and deletes the unfinished
 file, so you'd combine again.
+
+## Single Recording
+
+To share one recording without combining anything, choose **Single Recording** in the switch in the middle of the
+toolbar, or in the View menu. Screen Stitch remembers the choice. **Stitch Clips** is the default and works as described
+above.
+
+In Single Recording, each recording is compressed as soon as you click **Stop**, with no save dialog. The MP4 goes
+in the recordings folder, named after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). A card shows its
+progress, with **Cancel**, then the saved video with **Share…**, **Show in Finder** and **Open**. Drag its picture
+into Slack, Mail or Messages. You can record again while one compresses. Recordings wait their turn.
+
+- **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
+  Something Else…**.
+- **Recent Videos** lists the newest MP4s in the recordings folder, with buttons to share them or show them in the Finder.
+- **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
+  compressing fails or you cancel it, the recording stays in the recordings folder.
+- **Resolution**, **Quality**, **Record Microphone** and **Redact Text…** work as they do in Stitch Clips.
+- The clip list, title cards, **Add Videos…** and **Watch for Recordings** are only in Stitch Clips. Switching modes
+  leaves that session as it was.
 
 ## Troubleshooting
 

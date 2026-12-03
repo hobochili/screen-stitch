@@ -125,6 +125,7 @@ struct RecordAnotherBar: View {
 struct RecordSplitButton: View {
     @Environment(StitchModel.self) private var model
     @Environment(\.isEnabled) private var isEnabled
+    var title: LocalizedStringKey = "Record Another"
 
     // AppKit draws a menu's label in the text color, black in light mode, whatever color SwiftUI asks for. A symbol
     // with its own color keeps it.
@@ -137,7 +138,7 @@ struct RecordSplitButton: View {
             Button { model.recording.startRecording() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "record.circle")
-                    Text("Record Another")
+                    Text(title)
                 }
                 .padding(.horizontal, 13)
                 .frame(height: 28)

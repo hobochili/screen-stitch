@@ -24,6 +24,10 @@ final class Export: Identifiable {
     let joins: Bool
     // Which session it came from, so a finished export only shows in that session.
     let session: Int
+    // A Single Recording export compresses one recording outside the session. Once it's saved, the recording is
+    // deleted unless keepsOriginal is set.
+    let isSingle: Bool
+    let keepsOriginal: Bool
     var status = Status.waiting
     // What it's doing now, such as "Redacting text in “clip.mov”".
     var stage: String?
@@ -42,7 +46,8 @@ final class Export: Identifiable {
     @ObservationIgnored var progressBase = 0.0
     @ObservationIgnored var stageStartedAt = Date()
 
-    init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int) {
+    init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int,
+         isSingle: Bool = false, keepsOriginal: Bool = true) {
         self.output = output
         self.items = items
         self.size = size
@@ -50,6 +55,8 @@ final class Export: Identifiable {
         self.texts = texts
         self.joins = joins
         self.session = session
+        self.isSingle = isSingle
+        self.keepsOriginal = keepsOriginal
     }
 
     // Each stage's share of the progress bar, from the seconds of work per second of video measured on a 9½-minute

@@ -531,7 +531,11 @@ extension StitchModel {
     // The saved-video caption: what was hidden and how often.
     // Only the text that was found is named as hidden. The rest is named as not found.
     func hiddenSummary(for video: URL) -> String? {
-        guard let record = hiddenRecord(for: video), !record.texts.isEmpty else { return nil }
+        hiddenRecord(for: video).flatMap(Self.hiddenSummary)
+    }
+
+    static func hiddenSummary(of record: HiddenRecord) -> String? {
+        guard !record.texts.isEmpty else { return nil }
         let found = record.texts.filter { text in record.places.contains { $0.text == text } }
         let missing = record.texts.filter { !found.contains($0) }
         let missingNames = missing.formatted(.list(type: .and))

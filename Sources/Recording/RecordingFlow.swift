@@ -126,6 +126,10 @@ final class RecordingFlow {
     var isWindowCovered = false
 
     var isRecording: Bool { state != .idle }
+    // Stitch Clips forgets the last target with the session's clips. Single Recording keeps it while the app is open.
+    var canReuseLastTarget: Bool {
+        lastTarget != nil && (model?.mode == .single || model?.clips.isEmpty == false)
+    }
     var isCapturing: Bool {
         if case .recording = state { true } else { false }
     }
@@ -183,7 +187,7 @@ final class RecordingFlow {
             state = .needsPermission
             return
         }
-        if reusingLast, !model.clips.isEmpty, let lastTarget {
+        if reusingLast, canReuseLastTarget, let lastTarget {
             state = .starting
             Task { await getReadyAgain(lastTarget) }
         } else {
@@ -394,7 +398,7 @@ final class RecordingFlow {
 
     private func showSlate() {
         guard let model, model.showsSlate, let target = pendingTarget else { return }
-        overlays.showSlate(over: target, clipNumber: model.clips.count + 1)
+        overlays.showSlate(over: target, clipNumber: model.mode == .single ? 1 : model.clips.count + 1)
     }
 
     func beginRecording() {
@@ -471,7 +475,7 @@ final class RecordingFlow {
     func recordShortcut() {
         switch state {
         case .idle:
-            if lastTarget == nil || model?.clips.isEmpty != false {
+            if !canReuseLastTarget {
                 overlays.showApp()
             }
             startRecording()
@@ -555,9 +559,13 @@ final class RecordingFlow {
             }
         case let .finished(url):
             endRecording()
-            if let url {
-                model?.sessionRecordings.insert(url.standardizedFileURL)
-                model?.add([url])
+            if let url, let model {
+                if model.mode == .single {
+                    model.compressRecording(url.standardizedFileURL)
+                } else {
+                    model.sessionRecordings.insert(url.standardizedFileURL)
+                    model.add([url])
+                }
             }
         case .cancelled:
             endRecording()
