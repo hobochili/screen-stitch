@@ -260,6 +260,20 @@ import Vision
         #expect(found("9611", "Total $96.11") == [])
     }
 
+    // A phone number copied from an app or a web page can carry invisible direction marks and non-breaking hyphens.
+    // They look the same in the list, but Vision never reads them.
+    @Test func pastedInvisibleCharactersDontStopAMatch() {
+        func found(_ text: String, _ line: String) -> [String] {
+            TextFinder.matches(of: text, in: line).map { String(line[$0.0]) }
+        }
+        #expect(found("\u{202D}(512) 674\u{2011}5550\u{202C}", "(+1) (512) 674-5550") == ["512) 674-5550"])
+        #expect(found("\u{202D}(512) 674\u{2011}5550\u{202C}", "5126745550") == ["5126745550"])
+        #expect(found("\u{2068}5126745550\u{2069}", "(512) 674-5550") == ["512) 674-5550"])
+        #expect(found("5126745550\u{200B}", "Phone 5126745550") == ["5126745550"])
+        #expect(found("\u{FEFF}9611", "card ending 9611") == ["9611"])
+        #expect(found("512\u{2010}674\u{2212}5550", "512-674-5550") == ["512-674-5550"])
+    }
+
     // Text of eight characters or more with spaces or punctuation in it can be a character off for every eight.
     @Test func longerTextMatchesWithAFewMisreadings() {
         func found(_ text: String, _ line: String) -> [String] {

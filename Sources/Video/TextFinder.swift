@@ -965,7 +965,7 @@ enum TextFinder {
                                 var box = CGRect(x: (part.minX + within.minX * part.width) / width,
                                                  y: (part.minY + (1 - within.maxY) * part.height) / height,
                                                  width: within.width * part.width / width, height: within.height * part.height / height)
-                                let character = box.width / Double(max(text.count - missing, 1))
+                                let character = box.width / Double(max(target.normal.count - missing, 1))
                                 // A reading a character short may have dropped one that's still visible, on either side.
                                 if missing > 0 {
                                     box = box.insetBy(dx: -character * Double(missing), dy: 0)
@@ -1107,10 +1107,13 @@ enum TextFinder {
 
         init(_ text: String) {
             self.text = text
-            normal = text.map(TextFinder.normalized)
-            compact = TextFinder.compacted(Array(text)).map(\.character)
-            punctuated = text.contains(where: TextFinder.isSeparator)
-            marks = Set(text.filter { TextFinder.marks.contains($0) })
+            // Text pasted from an app or a web page can carry invisible direction marks, which Vision never reads.
+            let scalars = text.unicodeScalars.filter { $0.properties.generalCategory != .format }
+            let visible = String(String.UnicodeScalarView(scalars))
+            normal = visible.map(TextFinder.normalized)
+            compact = TextFinder.compacted(Array(visible)).map(\.character)
+            punctuated = visible.contains(where: TextFinder.isSeparator)
+            marks = Set(visible.filter { TextFinder.marks.contains($0) })
         }
     }
 
@@ -1222,7 +1225,8 @@ enum TextFinder {
     private static let marks: Set<Character> = [".", ",", "/"]
 
     private static func isSeparator(_ character: Character) -> Bool {
-        character.isWhitespace || "-–—./()," .contains(character)
+        // Any hyphen or dash, since a copied phone number often has non-breaking ones.
+        character.isWhitespace || "-\u{2010}\u{2011}\u{2012}–—\u{2212}./()," .contains(character)
     }
 
     // The characters that aren't separators, normalized, each with the characters it came from. "rn" reads as "m".
