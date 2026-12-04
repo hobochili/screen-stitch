@@ -33,61 +33,36 @@ struct ClipListHeader: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 16) {
-                Text(verbatim: model.clips.count == 1 ? "Session · 1 clip" : "Session · \(model.clips.count) clips")
-                    .font(.headline)
-                    .fixedSize()
-                if !model.hasDraggedClips {
-                    Text("Drag clips to reorder them.")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Menu("Title Cards") {
-                    if model.hasBeforeAndAfter || model.canAddBeforeAndAfter {
-                        Toggle("Before & After", isOn: Binding(get: { model.hasBeforeAndAfter }, set: { _ in model.toggleBeforeAndAfter() }))
-                    }
-                    Button("Add Title Card") { model.addTitleCard() }
-                }
+        HStack(spacing: 16) {
+            Text(verbatim: model.clips.count == 1 ? "Session · 1 clip" : "Session · \(model.clips.count) clips")
+                .font(.headline)
                 .fixedSize()
-                .help("Add text shown between clips in the combined video")
-                HideTextButton()
-                Button("Sort by Date") { model.sortByDate() }
-                    .fixedSize()
-                    .disabled(model.isDateOrdered || model.clips.count < 2)
-                    .help("Put the clips back in the order they were recorded")
-                Button("Clear Session") { model.clearSession() }
-                    .fixedSize()
-                    .help("Start a new session. You can choose to move its files to the Trash.")
+            if !model.hasDraggedClips {
+                Text("Drag clips to reorder them.")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            HidingTextLine()
+            Spacer(minLength: 0)
+            Menu("Title Cards") {
+                if model.hasBeforeAndAfter || model.canAddBeforeAndAfter {
+                    Toggle("Before & After", isOn: Binding(get: { model.hasBeforeAndAfter }, set: { _ in model.toggleBeforeAndAfter() }))
+                }
+                Button("Add Title Card") { model.addTitleCard() }
+            }
+            .fixedSize()
+            .help("Add text shown between clips in the combined video")
+            Button("Sort by Date") { model.sortByDate() }
+                .fixedSize()
+                .disabled(model.isDateOrdered || model.clips.count < 2)
+                .help("Put the clips back in the order they were recorded")
+            Button("Clear Session") { model.clearSession() }
+                .fixedSize()
+                .help("Start a new session. You can choose to move its files to the Trash.")
         }
         .controlSize(.small)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .disabled(model.recording.isRecording)
-    }
-}
-
-struct HideTextButton: View {
-    @Environment(StitchModel.self) private var model
-
-    var body: some View {
-        if model.activeHiddenText.isEmpty {
-            Button { model.showsHideTextList = true } label: {
-                Label("Redact Text…", systemImage: "text.redaction")
-            }
-            .fixedSize()
-            .help("Find text, such as card digits, and cover it in the video")
-        } else {
-            Button { model.showsHideTextList = true } label: {
-                Label("Redact Text…", systemImage: "text.redaction")
-            }
-            .buttonStyle(.borderedProminent)
-            .fixedSize()
-            .help(model.hidingLine ?? "")
-        }
     }
 }
 

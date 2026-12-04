@@ -10,13 +10,16 @@ combine them. When you're done, click **Clear Session** to start the next one. S
 launches (see [Starting over](#starting-over)).
 
 Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…** below it. After
-that, it shows the list of clips. **Title Cards**, **Redact Text…**, **Sort by Date** and **Clear Session** are in the
-header above the list, and **Record Another** is just below it. The bottom bar, along the bottom of the window, is where
-you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
+that, it shows the list of clips. **Title Cards**, **Sort by Date** and **Clear Session** are in the header above the
+list, and **Record Another** is just below it. The bottom bar, below that, is where you choose the resolution and
+quality and combine the clips. Its status line shows one message at a time: an error
 first, then a note about what you just did, then the video being saved, then the folder being watched, and otherwise a
 summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
 toolbar at the top has **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once you've
 combined something. Until you have a clip, **Watch for Recordings** is only in the File menu.
+
+The footer, a thin strip along the very bottom of the window in both modes, has the [Redact Text](#redacting-text) switch
+and the folder recordings save to.
 
 ## Recording
 
@@ -70,7 +73,7 @@ your voice is recorded, not the sound your Mac plays.
 
 ### Where recordings go
 
-Recordings save to `~/Movies/Screen Stitch` unless you change it. Click the folder path on the start screen or in the
+Recordings save to `~/Movies/Screen Stitch` unless you change it. Click the folder path in the footer or in the
 sheet to **Show in Finder** or **Change Folder…**. Settings has both too, plus **Use Default** once you've changed the
 folder.
 
@@ -149,26 +152,26 @@ Title cards aren't files, so they don't survive **Clear Session**.
 
 ## Redacting text
 
-To redact something from the video, such as the last four digits of a card, click **Redact Text…** in the list header
-(or choose it in the Edit menu). The start screen has a **Redact Text…** button too, so you can set it up before you
-record. A small sheet opens. Type the text and click **Add** (or press Return). Pasting several
-lines adds each one. Screen Stitch then looks through every clip for it, even as the page scrolls, and covers each place
-it finds with a solid black box when you combine. **Redact Text…** turns blue while any text is set to be redacted.
+To redact something from the video, such as the last four digits of a card, turn on **Redact Text** in the footer at
+the bottom of the window (or choose **Redact Text…** in the Edit menu). A small sheet opens. Type the text and click
+**Add** (or press Return). Pasting several lines adds each one. Screen Stitch then looks through every clip for it, even
+as the page scrolls, and covers each place it finds with a solid black box when you combine. The footer is there before
+you have any clips, so you can set it up before you record.
 
 The boxes are permanent in the saved video. The covered pixels are replaced, not overlaid, so no one can remove a box to
 see what was under it. Your original recordings are unchanged, so share only the saved video.
 
 The sheet lists your text with a checkbox on each. A checked entry is redacted, and the status beside it says how often
 it was found. Uncheck an entry to stop redacting it for now, or click ⓧ (**Stop Redacting**) to remove it. Screen Stitch
-remembers the list between sessions. While anything is redacted, a line under the list header says what, for example
-"Redacting 9611 and 9820 · Looking through clip 2 of 5… 40%". Click it to reopen the sheet. Before you have any clips,
-the line is in the bottom bar.
+remembers the list between sessions. While anything is redacted, the footer's switch is on and the footer says what,
+for example "Redact Text · 9611 and 9820 · Looking through clip 2 of 5… 40%". Click the words to reopen the sheet.
 
-Text that isn't found isn't covered. When that happens, the status turns orange and the line under the header says "If
-it's in the video, it won't be covered." If you can see the text in a clip, add it again the way it's written there.
+Text that isn't found isn't covered. When that happens, the status turns orange and the footer says "If it's in the
+video, it won't be covered." If you can see the text in a clip, add it again the way it's written there.
 
-The switch at the top right of the sheet turns redaction on or off. Off keeps your list but redacts nothing, the list
-turns grey, and the line under the header says "Redact Text is off (3 saved)" in orange. **Clear List…** at the bottom left removes every entry, after asking first.
+Turning the footer's switch off, or the one at the top right of the sheet, keeps your list but redacts nothing, and the
+list turns grey. Turning it on again opens the sheet. **Clear List…** at the bottom left removes every entry, after
+asking first.
 
 The search runs by itself in the background, one clip at a time. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
@@ -181,7 +184,7 @@ text.
 When you click **Combine & Compress…**, Screen Stitch waits for any search still running, then redacts the text and
 compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting text in “clip.mov”".
 
-If a clip can't be searched, the list and the bottom bar say "Couldn't search “clip name”". Combining tries the search
+If a clip can't be searched, the footer says "Couldn't search “clip name”", and the bottom bar says why. Combining tries the search
 again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
 for example because it's rotated, the message says to remove it from the list.
 
@@ -288,7 +291,8 @@ into Slack, Mail or Messages. You can record again while one compresses. Recordi
 - **Recent Videos** lists the newest MP4s in the recordings folder, with buttons to share them or show them in the Finder.
 - **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
   compressing fails or you cancel it, the recording stays in the recordings folder.
-- The resolution and quality menu, **Record Microphone** and **Redact Text…** work as they do in Stitch Clips.
+- The resolution and quality menu, **Record Microphone** and the footer work as they do in Stitch Clips. Each recording
+  is redacted as it's compressed.
 - The clip list, title cards, **Add Videos…** and **Watch for Recordings** are only in Stitch Clips. Switching modes
   leaves that session as it was.
 

@@ -247,7 +247,7 @@ final class StitchModel {
     }
 
     enum BarStatus: Hashable {
-        case recording, failed, warning, notice, saving, watching, redaction, summary
+        case recording, failed, warning, notice, saving, watching, summary
     }
 
     // The bottom bar's one status line, most important first. A notice outranks saving because it lasts only a few
@@ -259,7 +259,7 @@ final class StitchModel {
         if notice != nil { return .notice }
         if isExporting { return .saving }
         if isWatching { return .watching }
-        if clips.isEmpty { return activeHiddenText.isEmpty ? nil : .redaction }
+        if clips.isEmpty { return nil }
         return .summary
     }
 

@@ -29,7 +29,7 @@ struct HiddenRecord: Codable, Equatable {
     var places: [HiddenPlace]
 }
 
-// The Redact Text line in the header, in parts, so the search's state stays readable when the names are cut short.
+// What the footer says beside Redact Text, in parts, so a long search state is cut short before the names.
 struct HidingStatus: Equatable {
     var names: String
     var detail: String?
@@ -461,19 +461,16 @@ extension StitchModel {
 
     // The header's line: what's redacted, then what the search is doing or found.
     var hidingLine: String? {
-        guard !activeHiddenText.isEmpty, let status = hidingStatus else { return nil }
-        return ([status.names] + (status.detail.map { [$0] } ?? [])).joined(separator: " · ")
+        guard let status = hidingStatus else { return nil }
+        return (["Redacting \(status.names)"] + (status.detail.map { [$0] } ?? [])).joined(separator: " · ")
     }
 
     var hidingStatus: HidingStatus? {
         let texts = activeHiddenText
-        guard !texts.isEmpty else {
-            guard !redactsText, !hiddenText.isEmpty else { return nil }
-            return HidingStatus(names: "Redact Text is off (\(hiddenText.count) saved)", warns: true)
-        }
+        guard !texts.isEmpty else { return nil }
         let names: String = texts.count > 3 ? "\(texts.prefix(2).joined(separator: ", ")), and \(texts.count - 2) more"
             : texts.formatted(.list(type: .and))
-        var status = HidingStatus(names: "Redacting \(names)")
+        var status = HidingStatus(names: names)
         guard !clips.isEmpty else { return status }
         if let clip = searchingClip ?? clips.first(where: { needsSearch($0) }), let index = clips.firstIndex(of: clip) {
             let search = textSearches[clip.url]

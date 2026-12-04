@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-// What the user reads about redaction: the header line, the list's statuses and the saved video's notes.
+// What the user reads about redaction: the footer, the list's statuses and the saved video's notes.
 @MainActor
 @Suite struct RedactionStatusTests {
     private func searched(_ model: StitchModel) async throws {
@@ -18,22 +18,23 @@ import Testing
         model.addHiddenText("9611\n9820")
         try await searched(model)
         let status = try #require(model.hidingStatus)
-        #expect(status.names == "Redacting 9611 and 9820")
+        #expect(status.names == "9611 and 9820")
         #expect(status.detail == "Not found in this clip")
         #expect(status.note == "If they're in the video, they won't be covered.")
         #expect(status.warns)
         #expect(model.hiddenTextState(model.hiddenText[0])?.warns == true)
     }
 
-    @Test func turningRedactionOffSaysSoInTheHeader() {
+    @Test func turningRedactionOffClearsTheStatus() {
         let model = StitchModel()
         #expect(model.hidingStatus == nil)
         model.addHiddenText("9611\nStephens")
         model.redactsText = false
-        #expect(model.hidingStatus == HidingStatus(names: "Redact Text is off (2 saved)", warns: true))
+        #expect(model.hidingStatus == nil)
         #expect(model.hidingLine == nil)
         model.redactsText = true
-        #expect(model.hidingStatus == HidingStatus(names: "Redacting 9611 and Stephens"))
+        #expect(model.hidingStatus == HidingStatus(names: "9611 and Stephens"))
+        #expect(model.hidingLine == "Redacting 9611 and Stephens")
     }
 
     @Test func aSavedVideoWithTextNotFoundSaysItIsntCovered() {

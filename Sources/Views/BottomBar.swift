@@ -103,8 +103,6 @@ struct StatusLine: View {
                 }
                 .foregroundStyle(.secondary)
             }
-        case .redaction:
-            HidingTextLine(showsNote: false, font: .callout)
         case .summary:
             Text(verbatim: model.summary)
                 .foregroundStyle(.secondary)
@@ -258,45 +256,6 @@ struct CombineButton: View {
                 .keyboardShortcut(.defaultAction)
                 .fixedSize()
                 .disabled(model.clips.isEmpty || model.isProbing)
-        }
-    }
-}
-
-// What the Redact Text list is redacting, and how the search is going. The icon is in the accent color, so a list
-// remembered from an earlier session is hard to miss. The search's state keeps its room when the names are cut short.
-struct HidingTextLine: View {
-    @Environment(StitchModel.self) private var model
-    var showsNote = true
-    var font = Font.caption
-
-    var body: some View {
-        if let status = model.hidingStatus {
-            Button { model.showsHideTextList = true } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Image(systemName: status.warns ? "exclamationmark.triangle.fill" : "text.redaction")
-                            .foregroundStyle(status.warns ? Color.orange : Color.accentColor)
-                        Text(verbatim: status.names)
-                            .foregroundStyle(status.detail == nil && status.warns ? .primary : .secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let detail = status.detail {
-                            Text(verbatim: "· \(detail)")
-                                .foregroundStyle(status.warns ? .primary : .secondary)
-                                .lineLimit(1)
-                                .layoutPriority(1)
-                        }
-                    }
-                    if showsNote, let note = status.note {
-                        Text(verbatim: note)
-                            .foregroundStyle(.orange)
-                            .padding(.leading, 22)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .font(font)
-            .help("Change what's redacted")
         }
     }
 }

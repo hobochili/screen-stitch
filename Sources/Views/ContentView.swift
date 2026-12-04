@@ -37,6 +37,9 @@ struct ContentView: View {
                     BottomBar()
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if model.tools != nil {
+                    WindowFooter()
+                }
             }
             .background(.background)
             .animation(.snappy, value: shows)
@@ -144,8 +147,8 @@ struct ContentView: View {
     }
 }
 
-// Recording is the main use, so it gets the one big button. Adding videos and Redact Text are plain buttons, and where
-// recordings go is a quiet footer. Watch for Recordings is in the File menu.
+// Recording is the main use, so it gets the one big button, and other ways to start go under "or". Watch for Recordings
+// is in the File menu.
 struct EmptyStateView: View {
     @Environment(StitchModel.self) private var model
 
@@ -197,8 +200,6 @@ struct EmptyStateView: View {
                     Label("Add Videos…", systemImage: "plus")
                 }
                 .help("Add existing video files")
-                // Set up before recording, so the first clips are searched as they come in.
-                HideTextButton()
             }
             .controlSize(.large)
             Text("You can also drop video files anywhere in this window.")
@@ -207,8 +208,6 @@ struct EmptyStateView: View {
                 .padding(.top, 8)
 
             Spacer()
-            RecordingsFolderLine()
-                .padding(.bottom, 16)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
