@@ -1333,6 +1333,16 @@ final class StitchModel {
         return nil
     }
 
+    // The Combine button's titles. While a video saves, the button stays clickable and adds another to the queue, so it
+    // says so.
+    var combineTitle: String {
+        isExporting ? "Save Another…" : clips.count == 1 ? "Compress…" : "Combine & Compress…"
+    }
+
+    var joinTitle: String {
+        isExporting ? "Save Another Without Compressing…" : "Combine Without Compressing…"
+    }
+
     func chooseOutputAndEncode(compressing: Bool = true) {
         guard let first = clips.first else { return }
         if let missingClipsProblem {

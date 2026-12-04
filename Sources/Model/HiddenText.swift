@@ -357,6 +357,13 @@ extension StitchModel {
         clips.first { textSearches[$0.url]?.isBusy == true }
     }
 
+    // Whether the bottom bar shows this clip's search, as the first step of the save in progress. The footer and the
+    // list then leave its percentage out, since the bar's counts the whole save.
+    func saveShowsSearch(of clip: Clip) -> Bool {
+        guard barStatus == .saving, let export = runningExport, !export.texts.isEmpty, !export.joins else { return false }
+        return export.clips.contains { $0.url == clip.url } && needsSearch(clip, for: export.texts)
+    }
+
     // Searches one clip at a time: the unfinished exports' clips first, in the order they were started, then the
     // session's. While recording, searches and FFmpeg carry on in the background band and redacting waits, so capture
     // keeps the processors and video encoder it needs.
@@ -436,9 +443,11 @@ extension StitchModel {
     func hiddenTextState(_ entry: HiddenTextEntry) -> (text: String, warns: Bool)? {
         guard redactsText, entry.isOn, !clips.isEmpty else { return nil }
         if clips.contains(where: { textSearches[$0.url]?.found[entry.text] == nil && textSearches[$0.url]?.failure == nil }) {
-            if let search = searchingClip.flatMap({ textSearches[$0.url] }) {
+            if let clip = searchingClip, let search = textSearches[clip.url] {
                 if search.isPreparing { return ("Getting ready…", false) }
-                if search.progress > 0 { return ("Looking… \(Int(search.progress * 100))%", false) }
+                if search.progress > 0, !saveShowsSearch(of: clip) { return ("Looking… \(Int(search.progress * 100))%", false) }
+            } else if textSearches.values.contains(where: \.isBusy) {
+                return ("Waiting…", false)
             }
             return ("Looking…", false)
         }
@@ -474,6 +483,16 @@ extension StitchModel {
         guard !clips.isEmpty else { return status }
         if let clip = searchingClip ?? clips.first(where: { needsSearch($0) }), let index = clips.firstIndex(of: clip) {
             let search = textSearches[clip.url]
+            if saveShowsSearch(of: clip) {
+                status.detail = search?.isPreparing == true ? "Getting text recognition ready for the save…"
+                    : clips.count == 1 ? "Looking through the clip for the save…" : "Looking through the clips for the save…"
+                return status
+            }
+            // A save's clips are searched before the session's.
+            if searchingClip == nil, textSearches.values.contains(where: \.isBusy) {
+                status.detail = clips.count == 1 ? "Waiting to look through the clip…" : "Waiting to look through clip \(index + 1) of \(clips.count)…"
+                return status
+            }
             if search?.isPreparing == true {
                 status.detail = "Getting text recognition ready. This happens once and takes about a minute."
                 return status

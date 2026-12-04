@@ -194,11 +194,12 @@ struct CombineButton: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
+        let help = model.isExporting ? "Save the list as it is now as another video. It starts once the videos ahead of it are saved." : ""
         if model.canCombineWithoutCompressing {
             Menu {
-                Button("Combine Without Compressing…") { model.chooseOutputAndEncode(compressing: false) }
+                Button(model.joinTitle) { model.chooseOutputAndEncode(compressing: false) }
             } label: {
-                Text("Combine & Compress…")
+                Text(verbatim: model.combineTitle)
             } primaryAction: {
                 model.chooseOutputAndEncode()
             }
@@ -207,11 +208,13 @@ struct CombineButton: View {
             .keyboardShortcut(.defaultAction)
             .fixedSize()
             .disabled(model.isProbing)
+            .help(help)
         } else {
-            Button(model.clips.count == 1 ? "Compress…" : "Combine & Compress…") { model.chooseOutputAndEncode() }
+            Button(model.combineTitle) { model.chooseOutputAndEncode() }
                 .keyboardShortcut(.defaultAction)
                 .fixedSize()
                 .disabled(model.clips.isEmpty || model.isProbing)
+                .help(help)
         }
     }
 }

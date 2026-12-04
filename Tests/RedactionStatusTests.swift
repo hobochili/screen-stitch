@@ -69,4 +69,24 @@ import Testing
         let nothing = Export.shares(searching: 0, redacting: 0, total: 566)
         #expect(nothing.search == 0 && nothing.cover == 0)
     }
+
+    @Test func timeLeftIsMeasuredFromWhenTheBarMovesAndStartsOverIfItGoesBack() {
+        let export = Export(output: URL(fileURLWithPath: "/tmp/out.mp4"), items: [], size: .p1080, quality: .standard, texts: [],
+                            joins: false, session: 0)
+        // A search already part done when the save started doesn't count as this save's speed.
+        export.progress = 0.3
+        export.progress = 0.4
+        #expect(export.timeLeft(now: Date().addingTimeInterval(20)) == nil)
+        #expect(export.timeLeft(now: Date().addingTimeInterval(60)) == "about 6 minutes left")
+        // A bar that hasn't moved yet doesn't start the clock.
+        let waiting = Export(output: URL(fileURLWithPath: "/tmp/out.mp4"), items: [], size: .p1080, quality: .standard, texts: [],
+                             joins: false, session: 0)
+        waiting.progress = 0
+        #expect(waiting.timeLeft(now: Date().addingTimeInterval(600)) == nil)
+        // Going back, as when the clip is read again for text added since, starts the clock again.
+        export.progress = 0.05
+        export.progress = 0.1
+        #expect(export.timeLeft(now: Date().addingTimeInterval(20)) == nil)
+        #expect(export.timeLeft(now: Date().addingTimeInterval(60)) == "about 18 minutes left")
+    }
 }

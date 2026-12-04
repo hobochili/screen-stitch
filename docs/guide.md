@@ -189,6 +189,8 @@ text.
 
 When you click **Combine & Compress…**, Screen Stitch waits for any search still running, then redacts the text and
 compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting text in “clip.mov”".
+The search is the same one the footer shows, so while the save waits on it, the footer says "Looking through the clip
+for the save…" and leaves the percentage to the bottom bar, which counts the search as the first part of the save.
 
 If a clip can't be searched, the footer says "Couldn't search “clip name”", and the bottom bar says why. Combining tries the search
 again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
@@ -220,12 +222,14 @@ Choose a resolution and quality from the menu beside **Combine & Compress…**, 
 example **1080p · Standard**. The defaults suit most videos, and
 [How it works](how-it-works.md#resolution-and-quality) explains the options. Screen Stitch remembers both for next time.
 Then click **Combine & Compress…** and choose where to save the video. With only one clip, the button says
-**Compress…**.
+**Compress…**. While a video is saving, it says **Save Another…**: it saves the list as it is now as another video,
+which starts once the ones ahead of it are done.
 
 Combining doesn't lock the window. Screen Stitch takes a snapshot of the list as it is now and saves the video in the
 background, so you can clear the session, record and combine again while it works. Videos are saved one at a time, in
 the order you started them. The bottom bar shows the one being saved, for example "Saving · Compressing · 40% · about 2
-minutes left · 1 more waiting". Point at it to see the video's name. **Cancel** stops it and deletes the unfinished file.
+minutes left · 1 more waiting". The time left shows once the bar has been moving for half a minute. Point at it to see
+the video's name. **Cancel** stops it and deletes the unfinished file.
 
 **Details** in the bottom bar (when the window is wide enough), or **Exports** in the toolbar, opens the **Exports** list: every video since you opened
 Screen Stitch, with what it's doing, a button to cancel it, and **Show in Finder** once it's saved. **Clear Finished**

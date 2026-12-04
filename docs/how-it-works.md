@@ -87,6 +87,11 @@ since the boxes have to be drawn into the video.
 holds a snapshot of the list: the clips and title cards in order, the size and quality, and the checked text to redact.
 Later changes to the list don't affect it. Exports run one at a time, oldest first, so each has the whole Mac. An export
 that needs text searched also waits for that search, and searches for waiting exports run before the session's own.
+While an export is waiting or running, the button says **Save Another…**, and the arrow offers **Save Another Without
+Compressing…**.
+
+Each clip has one search, shared by the session and every export, so a clip isn't read twice for the same text. Text
+added while a clip is being searched is looked for in a second read of the clip, once the first is done.
 
 Clips a running or waiting export reads from can't be moved to the Trash, and **Clear Session** leaves them alone. A
 finished export is added to the session's saved videos only if the session hasn't been cleared since it started.

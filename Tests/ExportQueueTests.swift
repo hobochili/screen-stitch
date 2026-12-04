@@ -82,4 +82,39 @@ struct ExportQueueTests {
         #expect(!FileManager.default.fileExists(atPath: folder.file("b.mp4").path))
         #expect(model.logLines.contains { $0.text.hasPrefix("Queued “a.mp4”") })
     }
+
+    @Test func theButtonSaysItAddsAnotherWhileAVideoSaves() async throws {
+        let model = try model(["1.mov"])
+        #expect(model.combineTitle == "Compress…")
+        model.encode(to: folder.file("out.mp4"))
+        #expect(model.combineTitle == "Save Another…")
+        #expect(model.joinTitle == "Save Another Without Compressing…")
+        try await waitForExports(model)
+        #expect(model.combineTitle == "Compress…")
+        model.items.append(try clip("2.mov"))
+        #expect(model.combineTitle == "Combine & Compress…")
+        #expect(model.joinTitle == "Combine Without Compressing…")
+    }
+
+    // The bar's percentage counts the search as the first part of the save, so the footer and list don't add their own.
+    @Test func aSearchTheSaveIsWaitingOnShowsOneProgress() async throws {
+        let model = try model(["1.mov"])
+        model.addHiddenText("9611")
+        model.encode(to: folder.file("out.mp4"))
+        let entry = model.hiddenText[0]
+        #expect(model.barStatus == .saving)
+        #expect(model.searchingClip == model.clips.first)
+        #expect(model.hidingStatus?.detail == "Looking through the clip for the save…")
+        // With the bar showing something else, the footer is the only place left for it.
+        model.notice = "Removed 1 clip."
+        #expect(model.hidingStatus?.detail == "Looking through the clip…")
+        model.notice = nil
+        // The next session's clip is searched once the save's has been.
+        model.clearSession(.keepFiles)
+        model.items = [try clip("2.mov")]
+        #expect(model.hidingStatus?.detail == "Waiting to look through the clip…")
+        #expect(model.hiddenTextState(entry)?.text == "Waiting…")
+        model.exports.forEach { model.cancel($0) }
+        try await waitForExports(model)
+    }
 }

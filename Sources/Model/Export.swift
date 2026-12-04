@@ -31,8 +31,16 @@ final class Export: Identifiable {
     var status = Status.waiting
     // What it's doing now, such as "Redacting text in “clip.mov”".
     var stage: String?
-    var progress = 0.0
+    var progress = 0.0 {
+        didSet {
+            // The estimate times the bar from when it first moves, so a search already part done when the save started
+            // doesn't make it look quick. It starts again if the bar goes back, as when a search reads the clip again.
+            if let start = estimateStart, progress > start.progress, progress > oldValue - 0.02 { return }
+            estimateStart = (Date(), progress)
+        }
+    }
     var startedAt: Date?
+    @ObservationIgnored private(set) var estimateStart: (date: Date, progress: Double)?
 
     // Running state, kept off the views.
     @ObservationIgnored var run: FFmpegRun?
@@ -77,17 +85,22 @@ final class Export: Identifiable {
         case .waiting: return "Waiting"
         case .running:
             let percent = "\(Int(progress * 100))%"
-            var text = (stage.map { "\($0) · " } ?? "") + percent
-            if let startedAt, progress > 0.02 {
-                let remaining = Date().timeIntervalSince(startedAt) / progress * (1 - progress)
-                let minutes = Int((remaining / 60).rounded())
-                text += remaining < 60 ? " · under a minute left" : minutes == 1 ? " · about 1 minute left" : " · about \(minutes) minutes left"
-            }
-            return text
+            return (stage.map { "\($0) · " } ?? "") + percent + (timeLeft().map { " · \($0)" } ?? "")
         case let .done(bytes): return "Saved · \(formatBytes(bytes))"
         case let .failed(message): return message
         case .cancelled: return "Canceled"
         }
+    }
+
+    // What's left at the rate the bar has moved since the estimate's clock started. Nothing for the first half minute
+    // of that, while there's too little to go on.
+    func timeLeft(now: Date = Date()) -> String? {
+        guard let start = estimateStart else { return nil }
+        let elapsed = now.timeIntervalSince(start.date), made = progress - start.progress
+        guard elapsed >= 30, made >= 0.01 else { return nil }
+        let remaining = elapsed / made * (1 - progress)
+        let minutes = Int((remaining / 60).rounded())
+        return remaining < 60 ? "under a minute left" : minutes == 1 ? "about 1 minute left" : "about \(minutes) minutes left"
     }
 }
 
