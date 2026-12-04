@@ -951,18 +951,19 @@ private func readText(_ url: URL) throws -> [String] {
     // While recording, workers drop to the background band, and a worker started meanwhile joins them.
     @Test func workersMoveToTheBackgroundAndBack() throws {
         let control = SearchControl()
-        let busy = { () throws -> Process in
+        // Idle, since the scheduler lowers a busy process's priority under load, in the background or not. An idle one
+        // sits at 4 in the background band and 31 out of it.
+        let idle = { () throws -> Process in
             let worker = Process()
-            worker.executableURL = URL(fileURLWithPath: "/usr/bin/yes")
-            worker.standardOutput = FileHandle.nullDevice
+            worker.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            worker.arguments = ["60"]
             try worker.run()
             return worker
         }
-        let first = try busy()
+        let first = try idle()
         control.add(first)
-        // The background band puts a process around priority 4, against about 31 normally, which moves a little with load.
         control.setBackground(true)
-        let second = try busy()
+        let second = try idle()
         control.add(second)
         Thread.sleep(forTimeInterval: 0.3)
         #expect(try priority(of: first) < 10)
@@ -1004,7 +1005,8 @@ private func readText(_ url: URL) throws -> [String] {
         let start = Date()
         let frames = try await read(with: worker, stallLimit: 0.6)
         #expect(frames.map(\.time) == [1])
-        #expect(Date().timeIntervalSince(start) < 10)
+        // Well short of the minute the stuck worker sleeps, with room for a test run that loads the machine.
+        #expect(Date().timeIntervalSince(start) < 30)
     }
 
     @Test func aWorkerThatStallsTwiceFailsTheSearch() async throws {
