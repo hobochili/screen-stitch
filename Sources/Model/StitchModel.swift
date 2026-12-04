@@ -284,7 +284,7 @@ final class StitchModel {
     var isProbing: Bool { !probing.isEmpty }
     var isWatching: Bool { watchFolder != nil }
     var hasBottomBar: Bool {
-        !clips.isEmpty || barStatus != nil || update != nil
+        !clips.isEmpty || barStatus != nil
     }
 
     enum BarStatus: Hashable {

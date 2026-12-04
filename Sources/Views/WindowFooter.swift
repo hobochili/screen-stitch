@@ -1,7 +1,10 @@
 import SwiftUI
 
-// A thin strip along the window's bottom edge, in both modes, for settings that apply to everything saved.
+// A thin strip along the window's bottom edge, in both modes, for settings that apply to everything saved, and Restart
+// to Update on the right.
 struct WindowFooter: View {
+    @Environment(StitchModel.self) private var model
+
     var body: some View {
         VStack(spacing: 0) {
             Divider()
@@ -9,10 +12,12 @@ struct WindowFooter: View {
                 RedactTextToggle()
                 RecordingsFolderItem()
                 Spacer(minLength: 0)
+                RestartToUpdate()
             }
             .font(.caption)
             .padding(.horizontal, 12)
             .frame(height: 28)
+            .animation(.snappy, value: model.update != nil)
         }
     }
 }
@@ -102,12 +107,55 @@ struct RecordingsFolderItem: View {
             } label: {
                 Text(verbatim: displayPath(model.recordingsFolder))
                     .font(.caption)
+                    .lineLimit(1)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .controlSize(.small)
-            .fixedSize()
+            .fixedSize(horizontal: false, vertical: true)
         }
         .help("Where recordings save. Click to show the folder in the Finder or choose another.")
+    }
+}
+
+// Appears once build.sh installs a newer build over this one, with how many changes it brings, which the tooltip lists.
+// It keeps its full title while the Redact Text status and the folder shorten, then shortens itself, down to its icon.
+struct RestartToUpdate: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        if let update = model.update {
+            let blocker = model.restartBlocker
+            ViewThatFits(in: .horizontal) {
+                button("Restart to Update", count: update.changes?.count ?? 0)
+                button("Restart", count: 0)
+                button(nil, count: 0)
+            }
+            .layoutPriority(1)
+            .disabled(blocker != nil)
+            .help(blocker ?? update.tip)
+            .transition(.opacity)
+        }
+    }
+
+    private func button(_ title: String?, count: Int) -> some View {
+        Button { model.restartToUpdate() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise.circle.fill")
+                    .foregroundStyle(.green)
+                if let title {
+                    Text(verbatim: title)
+                }
+                if count > 1 {
+                    Text(verbatim: "\(count)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Restart to Update")
     }
 }

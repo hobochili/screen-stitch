@@ -437,7 +437,6 @@ struct SingleBottomBar: View {
                 .fixedSize()
                 .help("Off: each recording is deleted once its MP4 is saved. On: the recording stays beside the MP4.")
             Spacer(minLength: 8)
-            RestartToUpdate()
             OutputMenu(help: "The video's maximum size and quality. 1080p suits most uses. Recordings smaller than that aren't enlarged. Higher quality makes a larger file.")
         }
         .toggleStyle(.checkbox)
