@@ -9,6 +9,7 @@ struct KeyCombo: Codable, Equatable {
 
     static let recordDefault = KeyCombo(keyCode: kVK_ANSI_R, modifiers: UInt32(controlKey | optionKey), key: "R")
     static let showDefault = KeyCombo(keyCode: kVK_ANSI_S, modifiers: UInt32(controlKey | optionKey), key: "S")
+    static let screenshotDefault = KeyCombo(keyCode: kVK_ANSI_S, modifiers: UInt32(optionKey | cmdKey), key: "S")
 
     private static let functionKeys = [
         kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,

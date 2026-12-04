@@ -3,13 +3,14 @@
 [Recording](#recording) · [Shortcuts](#shortcuts) · [Adding clips](#adding-clips-you-already-have) ·
 [Arranging clips](#arranging-clips) · [Removing clips](#removing-clips) · [Title cards](#title-cards) ·
 [Redacting text](#redacting-text) · [Combining](#combining) · [Starting over](#starting-over) ·
-[Single Recording](#single-recording) · [Troubleshooting](#troubleshooting)
+[Single Recording](#single-recording) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
 
 A **session** is the clips in the list plus the video you save from them. Record or add clips, put them in order, then
 combine them. When you're done, click **Clear Session** to start the next one. Screen Stitch keeps your session between
 launches (see [Starting over](#starting-over)).
 
-Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…** below it. After
+Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…**, [**Take
+Screenshot** and **Redact Image…**](#screenshots) below it. After
 that, it shows the list of clips. **Title Cards**, **Sort by Date** and **Clear Session** are in the header above the
 list, and **Record Another** is just below it. The bottom bar, below that, is where you choose the resolution and
 quality and combine the clips. Its status line shows one message at a time: an error
@@ -83,10 +84,12 @@ folder.
 | :--- | :--- |
 | ⌃⌥R | From any app: each press opens the floating bar, then starts recording, then stops it |
 | ⌃⌥S | From any app: brings Screen Stitch to the front |
+| ⌥⌘S | From any app: [takes a screenshot](#screenshots) |
 | Esc | From any app, while you drag out an area: cancels the area selector |
 | ⌘R | **Record Screen**, or **Stop Recording** while you record |
 | ⇧⌘R | **Record Something Else…** |
 | ⌘O | **Add Videos…** |
+| ⇧⌘O | **Redact Image…** |
 | Space | Preview the selected clips in Quick Look, the macOS preview window |
 | ⌘N | **Clear Session** |
 | ⌘, | Settings |
@@ -97,9 +100,9 @@ you're recording as usual, so use the bar's **Cancel** to back out.
 The "From any app" shortcuts work whenever Screen Stitch is open, even when it's hidden. They can't launch Screen
 Stitch, though. To open it with a key, use the Shortcuts app's **Open App** action with a keyboard shortcut.
 
-To change ⌃⌥R or ⌃⌥S, open Settings, click the shortcut and press the new keys (Esc cancels). A shortcut needs a key
-plus at least two of ⌃ ⌥ ⇧ ⌘. A function key (F1–F20) works with or without ⌃ ⌥ ⇧ ⌘. **Use Defaults** restores both.
-Turn off **Use from any app** to disable both shortcuts and the Esc that cancels the area selector.
+To change a "From any app" shortcut, open Settings, click it and press the new keys (Esc cancels). A shortcut needs a key
+plus at least two of ⌃ ⌥ ⇧ ⌘. A function key (F1–F20) works with or without ⌃ ⌥ ⇧ ⌘. **Use Defaults** restores all
+three. Turn off **Use from any app** to disable them and the Esc that cancels the area selector.
 
 ## Adding clips you already have
 
@@ -288,13 +291,35 @@ into Slack, Mail or Messages. You can record again while one compresses. Recordi
 
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**.
-- **Recent Videos** lists the newest MP4s in the recordings folder, with buttons to share them or show them in the Finder.
+- **Recent Videos & Screenshots** lists the newest MP4s in the recordings folder and PNGs in the screenshots folder, with
+  buttons to share them or show them in the Finder. Click a picture to open it, or drag it into another app.
 - **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
   compressing fails or you cancel it, the recording stays in the recordings folder.
 - The resolution and quality menu, **Record Microphone** and the footer work as they do in Stitch Clips. Each recording
   is redacted as it's compressed.
 - The clip list, title cards, **Add Videos…** and **Watch for Recordings** are only in Stitch Clips. Switching modes
   leaves that session as it was.
+
+## Screenshots
+
+Press ⌥⌘S in any app, or click **Take Screenshot**, and drag over the area you want, as with the Mac's own screenshots.
+The bar near the bottom of the screen also offers a window (click it), a whole display, or the last area you took. Esc
+cancels.
+
+The screenshot opens in an editor, with text on your [Redact Text](#redacting-text) list already covered. To cover
+something else, drag over it, or type the text and click **Redact**. Click a box to take it off.
+
+- **Copy** puts it on the clipboard, saves it in the screenshots folder, and closes the editor.
+- **Save** only saves it. Saving again after a change saves over the same file.
+- Closing the editor without either keeps nothing.
+
+The boxes are burned into what's copied and saved, so no one can remove them. Screenshots are named for when they were
+taken (`Screenshot 2026-12-04 at 9.24.56 AM.png`) and save to Pictures › Screen Stitch. Choose another folder in
+Settings.
+
+To redact an image you already have, click **Redact Image…** (or choose it in the File menu) or drop the image on the
+window. It opens in the same editor. The original isn't changed: saving makes a copy named after it (`Receipt
+redacted.png`) in the screenshots folder.
 
 ## Troubleshooting
 

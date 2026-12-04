@@ -17,6 +17,15 @@ private let command = UInt32(cmdKey)
     @Test func defaultsUseTwoModifiers() {
         #expect(KeyCombo.recordDefault.label == "⌃⌥R")
         #expect(KeyCombo.showDefault.label == "⌃⌥S")
+        #expect(KeyCombo.screenshotDefault.label == "⌥⌘S")
+        #expect(KeyCombo.screenshotDefault.isAllowed)
+    }
+
+    @Test func theDefaultsDontClash() {
+        let defaults: [KeyCombo] = [.recordDefault, .showDefault, .screenshotDefault]
+        for (index, combo) in defaults.enumerated() {
+            #expect(!defaults[(index + 1)...].contains { $0.matches(combo) })
+        }
     }
 
     @Test func modifiersShowInMenuOrder() {
@@ -65,6 +74,7 @@ private let command = UInt32(cmdKey)
         model.useGlobalShortcuts = false
         model.recordCombo = .recordDefault
         model.showCombo = .showDefault
+        model.screenshotCombo = .screenshotDefault
         return model
     }
 
@@ -94,6 +104,25 @@ private let command = UInt32(cmdKey)
         #expect(model.recordCombo == .recordDefault)
         #expect(model.shortcutHint?.contains("⌃⌥S") == true)
         model.endEditingShortcut()
+    }
+
+    @Test func theScreenshotsKeysAreRefusedForAnother() {
+        let model = model()
+        model.editShortcut(.show)
+        model.shortcutKeyPressed(keyPress(kVK_ANSI_S, "ß", [.option, .command]))
+        #expect(model.showCombo == .showDefault)
+        #expect(model.shortcutHint == "⌥⌘S already takes a screenshot.")
+        model.endEditingShortcut()
+    }
+
+    @Test func theScreenshotShortcutCanBeChangedAndReset() {
+        let model = model()
+        model.editShortcut(.screenshot)
+        model.shortcutKeyPressed(keyPress(kVK_ANSI_4, "4", [.control, .option]))
+        #expect(model.screenshotCombo.label == "⌃⌥4")
+        #expect(model.combo(for: .screenshot).label == "⌃⌥4")
+        model.useDefaultShortcuts()
+        #expect(model.screenshotCombo == .screenshotDefault)
     }
 
     @Test func escCancels() {

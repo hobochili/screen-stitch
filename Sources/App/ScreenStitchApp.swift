@@ -60,6 +60,8 @@ struct FileCommands: View {
         Button("Add Videos…") { model.chooseFiles() }
             .keyboardShortcut("o")
             .disabled(busy)
+        Button("Redact Image…") { model.chooseImagesToRedact() }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
         Toggle("Watch for Recordings", isOn: Binding(get: { model.isWatching }, set: { $0 ? model.startWatching() : model.stopWatching() }))
             .disabled(model.tools == nil || model.mode == .single)
         Divider()
@@ -109,5 +111,7 @@ struct RecordCommands: View {
         Button("Record Something Else…") { model.recording.pickTarget() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(busy || model.recording.isRecording)
+        Divider()
+        Button("Take Screenshot") { model.screenshots.start() }
     }
 }

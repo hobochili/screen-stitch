@@ -1,14 +1,17 @@
 import AVFoundation
 import AppKit
 
-// A video in the recordings folder, listed under Single Recording's Recent Videos.
+// A video or saved screenshot in the recordings folder, listed under Single Recording's recent ones.
 struct RecentVideo: Identifiable, Equatable {
     let url: URL
     let date: Date
     let bytes: Int64
     var duration: Double?
+    // A screenshot's size in pixels.
+    var pixels: CGSize?
 
     var id: URL { url }
+    var isScreenshot: Bool { url.pathExtension.lowercased() == "png" }
 }
 
 // Single Recording: each recording is compressed on its own as soon as it stops, without the clip list or a save panel.
@@ -75,20 +78,31 @@ extension StitchModel {
         review.step(1)
     }
 
-    // The newest MP4s in the recordings folder, except any still being saved and the one shown above the list.
+    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved and the
+    // one shown above the list.
     func refreshRecentVideos() {
-        let folder = recordingsFolder
+        let folder = recordingsFolder, screenshots = screenshotsFolder
         let skipped = Set(exports.filter { $0.isActive || $0 === singleExport }.map(\.output.standardizedFileURL))
         Task {
-            let found = await Task.detached { Self.videos(in: folder) }.value
+            let found = await Task.detached { Self.videos(in: folder, screenshots: screenshots) }.value
             let videos = found.filter { !skipped.contains($0.url) }.prefix(Self.recentVideoLimit)
             let known = Dictionary(recentVideos.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
             recentVideos = videos.map { video in
                 var video = video
-                if let old = known[video.url], old.bytes == video.bytes { video.duration = old.duration }
+                if let old = known[video.url], old.bytes == video.bytes {
+                    video.duration = old.duration
+                    video.pixels = old.pixels
+                }
                 return video
             }
-            for video in recentVideos where video.duration == nil || videoThumbnails[video.url] == nil {
+            for video in recentVideos where video.isScreenshot && (video.pixels == nil || videoThumbnails[video.url] == nil) {
+                let (thumbnail, pixels) = await Task.detached { Self.screenshotThumbnail(of: video.url) }.value
+                if let index = recentVideos.firstIndex(where: { $0.url == video.url }) {
+                    recentVideos[index].pixels = pixels
+                }
+                videoThumbnails[video.url] = thumbnail
+            }
+            for video in recentVideos where !video.isScreenshot && (video.duration == nil || videoThumbnails[video.url] == nil) {
                 let duration = try? await AVURLAsset(url: video.url).load(.duration).seconds
                 if let index = recentVideos.firstIndex(where: { $0.url == video.url }) {
                     recentVideos[index].duration = duration
@@ -100,13 +114,27 @@ extension StitchModel {
         }
     }
 
-    nonisolated static func videos(in folder: URL) -> [RecentVideo] {
+    nonisolated static func videos(in folder: URL, screenshots: URL) -> [RecentVideo] {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
-        return files.filter { $0.pathExtension.lowercased() == "mp4" }.compactMap { url in
+        let files = { (folder: URL, type: String) in
+            ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? [])
+                .filter { $0.pathExtension.lowercased() == type }
+        }
+        return (files(folder, "mp4") + files(screenshots, "png")).compactMap { url in
             guard let values = try? url.resourceValues(forKeys: Set(keys)), let date = values.contentModificationDate else { return nil }
             return RecentVideo(url: url.standardizedFileURL, date: date, bytes: Int64(values.fileSize ?? 0))
         }
         .sorted { $0.date > $1.date }
+    }
+
+    nonisolated static func screenshotThumbnail(of url: URL) -> (NSImage?, CGSize?) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return (nil, nil) }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let pixels = (properties?[kCGImagePropertyPixelWidth] as? Int).flatMap { width in
+            (properties?[kCGImagePropertyPixelHeight] as? Int).map { CGSize(width: width, height: $0) }
+        }
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary
+        let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options).map { NSImage(cgImage: $0, size: .zero) }
+        return (thumbnail, pixels)
     }
 }

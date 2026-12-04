@@ -14,6 +14,9 @@ enum TestRunner {
         }
         UserDefaults.standard.removePersistentDomain(forName: "local.screen-stitch.tests")
         StitchModel.defaults = UserDefaults(suiteName: "local.screen-stitch.tests")!
+        // A folder that isn't there, so the Recent list never shows the real Pictures › Screen Stitch.
+        StitchModel.defaults.set(FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-tests-\(UUID().uuidString)").path,
+                                 forKey: "screenshotsFolder")
         SavedSession.defaultFile = nil
         StitchModel.hiddenTextDefaults = nil
         TextSearch.cacheFolder = nil

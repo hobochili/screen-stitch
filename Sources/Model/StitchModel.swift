@@ -19,6 +19,8 @@ final class StitchModel {
     let tools = Tools.locate()
     // Picking what to record, and recording it.
     @ObservationIgnored private(set) var recording: RecordingFlow!
+    // Taking a screenshot, and the editors it opens.
+    @ObservationIgnored private(set) var screenshots: ScreenshotFlow!
     // A newer build installed over this one, which Restart to Update opens.
     var update: Update?
     @ObservationIgnored var updateTimer: Timer?
@@ -26,9 +28,12 @@ final class StitchModel {
     @ObservationIgnored var reopensAfterQuit = false
 
     // Tests pass stand-ins for ScreenCaptureKit and the screen.
-    init(capture: CaptureSource? = nil, overlays: RecordingOverlays? = nil) {
+    init(capture: CaptureSource? = nil, overlays: RecordingOverlays? = nil, screenshotSource: ScreenshotSource? = nil,
+         screenshotScreens: ScreenshotScreens? = nil) {
         recording = RecordingFlow(model: self, source: capture ?? LiveCaptureSource(),
                                   overlays: overlays ?? LiveRecordingOverlays(model: self))
+        screenshots = ScreenshotFlow(model: self, source: screenshotSource ?? LiveScreenshotSource(),
+                                     screens: screenshotScreens ?? LiveScreenshotScreens(model: self))
         TextFinder.onRetry = { [weak self] text in
             Task { @MainActor in self?.log(text) }
         }
@@ -138,9 +143,19 @@ final class StitchModel {
             updateGlobalShortcuts()
         }
     }
-    enum ShortcutAction {
+    enum ShortcutAction: CaseIterable {
         case record
         case show
+        case screenshot
+
+        // What the keys already do, for refusing them for another shortcut.
+        var phrase: String {
+            switch self {
+            case .record: "starts recording"
+            case .show: "shows Screen Stitch"
+            case .screenshot: "takes a screenshot"
+            }
+        }
     }
 
     var recordCombo = StitchModel.storedCombo("recordShortcut") ?? .recordDefault {
@@ -148,6 +163,9 @@ final class StitchModel {
     }
     var showCombo = StitchModel.storedCombo("showShortcut") ?? .showDefault {
         didSet { storeCombo(showCombo, as: "showShortcut") }
+    }
+    var screenshotCombo = StitchModel.storedCombo("screenshotShortcut") ?? .screenshotDefault {
+        didSet { storeCombo(screenshotCombo, as: "screenshotShortcut") }
     }
     var editingShortcut: ShortcutAction?
     var shortcutHint: String?
@@ -169,6 +187,13 @@ final class StitchModel {
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? StitchModel.defaultRecordingsFolder {
         didSet {
             StitchModel.defaults.set(recordingsFolder.path, forKey: "recordingsFolder")
+            if mode == .single { refreshRecentVideos() }
+        }
+    }
+    var screenshotsFolder = StitchModel.defaults.string(forKey: "screenshotsFolder")
+        .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? StitchModel.defaultScreenshotsFolder {
+        didSet {
+            StitchModel.defaults.set(screenshotsFolder.path, forKey: "screenshotsFolder")
             if mode == .single { refreshRecentVideos() }
         }
     }
@@ -283,6 +308,8 @@ final class StitchModel {
     }
     nonisolated static let defaultRecordingsFolder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Movies/Screen Stitch", isDirectory: true)
+    nonisolated static let defaultScreenshotsFolder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Pictures/Screen Stitch", isDirectory: true)
 
     var isExporting: Bool { exports.contains(where: \.isActive) }
     var runningExport: Export? { exports.first { $0.status == .running } }
@@ -332,6 +359,31 @@ final class StitchModel {
             guard response == .OK else { return }
             self?.add(panel.urls)
         }
+    }
+
+    func chooseImagesToRedact() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose images to redact. Each opens in its own window, and the originals aren't changed."
+        panel.prompt = "Open"
+        present(panel) { [weak self] response in
+            guard response == .OK else { return }
+            panel.urls.forEach { self?.screenshots.open($0) }
+        }
+    }
+
+    // Images open to be redacted. In Stitch Clips, anything else is added as a clip.
+    func drop(_ urls: [URL]) -> Bool {
+        let images = urls.filter { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType?.conforms(to: .image)) == true }
+        let others = urls.filter { !images.contains($0) }
+        images.forEach { screenshots.open($0) }
+        if mode == .stitch, !others.isEmpty {
+            add(others)
+            return true
+        }
+        return !images.isEmpty
     }
 
     func add(_ urls: [URL]) {
@@ -472,13 +524,16 @@ final class StitchModel {
         }
         guard editingShortcut == nil else { return }
         let system = KeyCombo.systemShortcuts()
-        let clashing = [recordCombo, showCombo].filter { combo in system.contains { $0.matches(combo) } }
+        let clashing = [recordCombo, showCombo, screenshotCombo].filter { combo in system.contains { $0.matches(combo) } }
         let failed = hotKeys.register([
             .init(keyCode: recordCombo.keyCode, modifiers: recordCombo.modifiers, label: recordCombo.label) { [weak self] in
                 self?.recording.recordShortcut()
             },
             .init(keyCode: showCombo.keyCode, modifiers: showCombo.modifiers, label: showCombo.label) { [weak self] in
                 self?.showApp()
+            },
+            .init(keyCode: screenshotCombo.keyCode, modifiers: screenshotCombo.modifiers, label: screenshotCombo.label) { [weak self] in
+                self?.screenshots.start()
             },
         ])
         shortcutClashesWithMacOS = !clashing.isEmpty
@@ -505,7 +560,11 @@ final class StitchModel {
     }
 
     func combo(for action: ShortcutAction) -> KeyCombo {
-        action == .record ? recordCombo : showCombo
+        switch action {
+        case .record: recordCombo
+        case .show: showCombo
+        case .screenshot: screenshotCombo
+        }
     }
 
     // While a field waits for keys, the global shortcuts are off, so pressing the current ones reaches it. Clicking the
@@ -533,15 +592,15 @@ final class StitchModel {
             shortcutHint = "Hold at least two of ⌃ ⌥ ⇧ ⌘ while you press a key, like ⌃⌥R, or use a function key."
             return
         }
-        let other: ShortcutAction = action == .record ? .show : .record
-        guard !combo.matches(self.combo(for: other)) else {
-            shortcutHint = other == .show ? "\(combo.label) already shows Screen Stitch." : "\(combo.label) already starts recording."
+        if let other = ShortcutAction.allCases.first(where: { $0 != action && combo.matches(self.combo(for: $0)) }) {
+            shortcutHint = "\(combo.label) already \(other.phrase)."
             return
         }
         editingShortcut = nil
         switch action {
         case .record: recordCombo = combo
         case .show: showCombo = combo
+        case .screenshot: screenshotCombo = combo
         }
         endEditingShortcut()
     }
@@ -559,6 +618,7 @@ final class StitchModel {
     func useDefaultShortcuts() {
         recordCombo = .recordDefault
         showCombo = .showDefault
+        screenshotCombo = .screenshotDefault
     }
 
     func openKeyboardShortcutSettings() {
@@ -630,22 +690,38 @@ final class StitchModel {
     }
 
     func chooseRecordingsFolder() {
+        chooseFolder(from: recordingsFolder, message: "Choose where to save new recordings") { [weak self] in self?.recordingsFolder = $0 }
+    }
+
+    func chooseScreenshotsFolder() {
+        chooseFolder(from: screenshotsFolder, message: "Choose where to save screenshots") { [weak self] in self?.screenshotsFolder = $0 }
+    }
+
+    private func chooseFolder(from folder: URL, message: String, chosen: @escaping (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.directoryURL = recordingsFolder
+        panel.directoryURL = folder
         panel.prompt = "Choose"
-        panel.message = "Choose where to save new recordings"
-        present(panel) { [weak self] response in
+        panel.message = message
+        present(panel) { response in
             guard response == .OK, let folder = panel.url else { return }
-            self?.recordingsFolder = folder
+            chosen(folder)
         }
     }
 
     func showRecordingsFolder() {
-        try? FileManager.default.createDirectory(at: recordingsFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(recordingsFolder)
+        show(recordingsFolder)
+    }
+
+    func showScreenshotsFolder() {
+        show(screenshotsFolder)
+    }
+
+    private func show(_ folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
     }
 
     func startWatching(in folder: URL = StitchModel.screenshotFolder()) {

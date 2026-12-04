@@ -55,13 +55,18 @@ enum AreaGeometry {
     }
 }
 
-// macOS lets only the active app set the pointer, and Screen Stitch stays in the background while an area is set up.
-// This private but long-standing switch lets it show the move and resize pointers anyway.
+// macOS lets only the active app set the pointer, and Screen Stitch stays in the background while an area is set up or a
+// screenshot is picked. This private but long-standing switch lets it set the pointer anyway.
 @_silgen_name("_CGSDefaultConnection")
 private func cgsDefaultConnection() -> Int32
 
 @_silgen_name("CGSSetConnectionProperty")
 private func cgsSetConnectionProperty(_ connection: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
+
+func setsCursorInBackground() {
+    let connection = cgsDefaultConnection()
+    _ = cgsSetConnectionProperty(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+}
 
 // The area while getting ready: drag inside it to move it, or an edge or corner to resize it, and Start next to it.
 // It sits above other windows, so a click inside the area moves it rather than reaching the app below; outside the
@@ -199,8 +204,7 @@ final class AreaEditor {
         pill = TargetPill(start: onStart, stop: {})
         view.editor = self
         panel.contentView = view
-        let connection = cgsDefaultConnection()
-        _ = cgsSetConnectionProperty(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+        setsCursorInBackground()
         panel.orderFrontRegardless()
         layout()
     }

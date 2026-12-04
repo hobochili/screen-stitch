@@ -99,11 +99,9 @@ struct ContentView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard model.mode == .stitch else { return false }
-            model.add(urls)
-            return true
+            model.drop(urls)
         } isTargeted: { targeted in
-            model.isDropTargeted = targeted && model.mode == .stitch
+            model.isDropTargeted = targeted
         }
         // Apart from the mode switch and Exports, the toolbar waits until there's a clip. Before then, the start screen and
         // the File menu offer the same things.
@@ -185,24 +183,20 @@ struct EmptyStateView: View {
                     .padding(.top, 4)
             }
 
-            HStack(spacing: 12) {
-                VStack { Divider() }
-                Text("or")
-                    .foregroundStyle(.secondary)
-                VStack { Divider() }
-            }
-            .frame(width: 320)
-            .padding(.top, 40)
-            .padding(.bottom, 16)
+            OrDivider()
+                .padding(.top, 40)
+                .padding(.bottom, 16)
 
             HStack(spacing: 12) {
                 Button { model.chooseFiles() } label: {
                     Label("Add Videos…", systemImage: "plus")
                 }
                 .help("Add existing video files")
+                TakeScreenshotButton()
+                RedactImageButton()
             }
             .controlSize(.large)
-            Text("You can also drop video files anywhere in this window.")
+            Text("You can also drop videos, or images to redact, anywhere in this window.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .padding(.top, 8)
@@ -211,6 +205,42 @@ struct EmptyStateView: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct OrDivider: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack { Divider() }
+            Text("or")
+                .foregroundStyle(.secondary)
+            VStack { Divider() }
+        }
+        .frame(width: 320)
+    }
+}
+
+// A still rather than a video, to cover what's private and then copy or save.
+struct TakeScreenshotButton: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        Button { model.screenshots.start() } label: {
+            Label("Take Screenshot", systemImage: "camera.viewfinder")
+        }
+        .help("Take a picture of an area, window or display, cover anything private, then copy or save it"
+            + (model.useGlobalShortcuts ? ". Press \(model.screenshotCombo.label) in any app." : ""))
+    }
+}
+
+struct RedactImageButton: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        Button { model.chooseImagesToRedact() } label: {
+            Label("Redact Image…", systemImage: "photo")
+        }
+        .help("Open an image file to cover anything private, then copy or save a redacted copy. You can also drop images on this window.")
     }
 }
 

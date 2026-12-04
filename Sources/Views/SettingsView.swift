@@ -17,6 +17,18 @@ struct SettingsView: View {
                     }
                 }
             }
+            LabeledContent("Save screenshots to") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: displayPath(model.screenshotsFolder))
+                    HStack {
+                        Button("Change…") { model.chooseScreenshotsFolder() }
+                        Button("Show in Finder") { model.showScreenshotsFolder() }
+                        if model.screenshotsFolder != StitchModel.defaultScreenshotsFolder {
+                            Button("Use Default") { model.screenshotsFolder = StitchModel.defaultScreenshotsFolder }
+                        }
+                    }
+                }
+            }
             captioned("Adds your voice to new recordings. Sound your Mac plays isn't recorded.") {
                 Toggle("Record Microphone", isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 }))
             }
@@ -39,6 +51,11 @@ struct SettingsView: View {
                             ShortcutField(action: .show)
                             Text("Show Screen Stitch")
                         }
+                        GridRow {
+                            ShortcutField(action: .screenshot)
+                            Text("Take a screenshot, to redact and copy or save")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .disabled(!model.useGlobalShortcuts)
                     if let hint = model.shortcutHint {
@@ -58,7 +75,7 @@ struct SettingsView: View {
                     Text("Click a shortcut, then press the keys you want. The shortcuts work while Screen Stitch is open, even if another app is in front.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if model.recordCombo != .recordDefault || model.showCombo != .showDefault {
+                    if model.recordCombo != .recordDefault || model.showCombo != .showDefault || model.screenshotCombo != .screenshotDefault {
                         Button("Use Defaults") { model.useDefaultShortcuts() }
                             .disabled(!model.useGlobalShortcuts)
                     }

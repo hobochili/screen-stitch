@@ -93,6 +93,14 @@ struct SingleStartHero: View {
                     .foregroundStyle(.secondary)
                     .padding(.top, 12)
             }
+            OrDivider()
+                .padding(.top, 24)
+                .padding(.bottom, 12)
+            HStack(spacing: 12) {
+                TakeScreenshotButton()
+                RedactImageButton()
+            }
+            .controlSize(.large)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -126,6 +134,12 @@ struct SingleRecordRow: View {
                     .fixedSize()
                 }
                 Spacer(minLength: 0)
+                TakeScreenshotButton()
+                    .controlSize(.large)
+                    .fixedSize()
+                RedactImageButton()
+                    .controlSize(.large)
+                    .fixedSize()
             }
             .disabled(model.recording.isRecording)
         }
@@ -276,14 +290,14 @@ struct SingleVideoCard: View {
     }
 }
 
-// The recordings folder's newest MP4s, to share again.
+// The newest videos and screenshots, to share again.
 struct RecentVideosList: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Recent Videos")
+                Text("Recent Videos & Screenshots")
                     .font(.headline)
                 Spacer()
                 HStack(spacing: 0) {
@@ -292,6 +306,9 @@ struct RecentVideosList: View {
                     Menu {
                         Button("Show in Finder") { model.showRecordingsFolder() }
                         Button("Change Folder…") { model.chooseRecordingsFolder() }
+                        Divider()
+                        Button("Show Screenshots in Finder") { model.showScreenshotsFolder() }
+                        Button("Change Screenshots Folder…") { model.chooseScreenshotsFolder() }
                     } label: {
                         Text(verbatim: displayPath(model.recordingsFolder))
                             .font(.caption)
@@ -301,14 +318,14 @@ struct RecentVideosList: View {
                     .menuIndicator(.hidden)
                     .controlSize(.small)
                     .fixedSize()
-                    .help("Show the recordings folder in the Finder, or choose a different one")
+                    .help("Show the recordings or screenshots folder in the Finder, or choose a different one")
                 }
                 .font(.caption)
             }
             .padding(.bottom, 6)
             Divider()
             if model.recentVideos.isEmpty {
-                Text("Videos you record show up here.")
+                Text("Videos you record and screenshots you copy or save show up here.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 24)
@@ -348,12 +365,12 @@ struct RecentVideoRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             .buttonStyle(.plain)
-            .help("Play the video, or drag it into another app")
+            .help(video.isScreenshot ? "Open the screenshot, or drag it into another app" : "Play the video, or drag it into another app")
             .onDrag { NSItemProvider(contentsOf: video.url) ?? NSItemProvider() }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: video.date.formatted(date: .abbreviated, time: .shortened))
                     .fontWeight(.medium)
-                Text(verbatim: (video.duration.map { formatDuration($0) + " · " } ?? "") + formatBytes(video.bytes))
+                Text(verbatim: details)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -371,6 +388,14 @@ struct RecentVideoRow: View {
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 4)
+    }
+
+    // "0:14 · 0.7 MB" for a video, "Screenshot · 2880×1800 · 0.3 MB" for a screenshot.
+    private var details: String {
+        guard video.isScreenshot else {
+            return (video.duration.map { formatDuration($0) + " · " } ?? "") + formatBytes(video.bytes)
+        }
+        return "Screenshot · " + (video.pixels.map { "\(Int($0.width))×\(Int($0.height)) · " } ?? "") + formatBytes(video.bytes)
     }
 }
 
