@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 
+// The run's own settings domain, since runs in other worktrees may be going at the same time and would clear it.
+private let testDomain = "local.screen-stitch.tests.\(ProcessInfo.processInfo.processIdentifier)"
+
 // test.sh builds the app and these tests into one executable; this replaces the app's entry point.
 @main
 enum TestRunner {
@@ -12,15 +15,19 @@ enum TestRunner {
         if arguments.first == "--find-text" {
             TextFinder.runAsWorker(Array(arguments.dropFirst()))
         }
-        UserDefaults.standard.removePersistentDomain(forName: "local.screen-stitch.tests")
-        StitchModel.defaults = UserDefaults(suiteName: "local.screen-stitch.tests")!
+        UserDefaults.standard.removePersistentDomain(forName: testDomain)
+        StitchModel.defaults = UserDefaults(suiteName: testDomain)!
         // A folder that isn't there, so the Recent list never shows the real Pictures › Screen Stitch.
         StitchModel.defaults.set(FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-tests-\(UUID().uuidString)").path,
                                  forKey: "screenshotsFolder")
         SavedSession.defaultFile = nil
         StitchModel.hiddenTextDefaults = nil
         TextSearch.cacheFolder = nil
-        atexit { UserDefaults.standard.removePersistentDomain(forName: "local.screen-stitch.tests") }
+        atexit {
+            UserDefaults.standard.removePersistentDomain(forName: testDomain)
+            // Removing the domain leaves its empty file behind.
+            try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(testDomain).plist")
+        }
         await Testing.__swiftPMEntryPoint() as Never
     }
 }
