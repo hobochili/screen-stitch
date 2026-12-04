@@ -1,5 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
+import Vision
 
 // A still taken with the screenshot shortcut or opened from an image file, and the boxes covering parts of it, in the
 // image's pixels from its top left. Copy and Save burn the boxes in, so what leaves the editor never shows what's under
@@ -12,6 +13,15 @@ final class Screenshot {
         var rect: CGRect
         // The text it was found for, or nil when drawn by hand.
         var text: String?
+        // The words clicked to make it, left to right, so a click on the next word along joins it.
+        var words: [Word] = []
+    }
+
+    // A word read in the image: its ink, and the padded box that covers it, as a video's boxes are padded.
+    struct Word: Equatable, Sendable {
+        var text: String
+        var rect: CGRect
+        var cover: CGRect
     }
 
     let image: CGImage
@@ -28,6 +38,8 @@ final class Screenshot {
     private(set) var noteWarns = false
     private(set) var savedFile: URL?
     private var savedBoxes: [Box]?
+    // Every word in the image, once read, for clicking.
+    private(set) var words: [Word] = []
 
     var isSearching: Bool { searches > 0 }
     var isSaved: Bool { savedFile != nil && savedBoxes == boxes }
@@ -68,7 +80,12 @@ final class Screenshot {
         searches += 1
         let image = image
         return Task {
-            let result = await Task.detached(priority: .userInitiated) { Result { try Screenshot.find(texts, in: image) } }.value
+            let result: Result<[(text: String, rect: CGRect)], Error>
+            do {
+                result = .success(try await Screenshot.reading { try Screenshot.find(texts, in: image) })
+            } catch {
+                result = .failure(error)
+            }
             searches -= 1
             switch result {
             case let .success(found):
@@ -81,6 +98,33 @@ final class Screenshot {
                 noteWarns = true
             }
         }
+    }
+
+    @discardableResult
+    func readWords() -> Task<Void, Never> {
+        let image = image
+        return Task {
+            words = (try? await Screenshot.reading { try Screenshot.words(in: image) }) ?? []
+        }
+    }
+
+    // The word under a point in the image's pixels.
+    func word(at point: CGPoint) -> Word? {
+        words.first { $0.cover.contains(point) }
+    }
+
+    // What clicking the word covers: the word, joined with a clicked phrase that ends or starts right beside it.
+    func phrase(with word: Word) -> (words: [Word], rect: CGRect, joins: [Box]) {
+        let left = boxes.first { $0.words.last.map { Self.follows(word, $0, among: words) } ?? false }
+        let right = boxes.first { $0.id != left?.id && ($0.words.first.map { Self.follows($0, word, among: words) } ?? false) }
+        let phrase = (left?.words ?? []) + [word] + (right?.words ?? [])
+        return (phrase, phrase.map(\.cover).reduce(CGRect.null) { $0.union($1) }, [left, right].compactMap { $0 })
+    }
+
+    func cover(_ word: Word) {
+        let (phrase, rect, joins) = phrase(with: word)
+        boxes.removeAll { box in joins.contains { $0.id == box.id } }
+        boxes.append(Box(rect: rect, text: phrase.map(\.text).joined(separator: " "), words: phrase))
     }
 
     func addBox(_ rect: CGRect) {
@@ -141,23 +185,20 @@ final class Screenshot {
         savedBoxes = nil
     }
 
+    // Text recognition, one image at a time on a thread of its own. A dozen at once on Swift's shared threads locked up
+    // inside Vision, and with those threads stuck, nothing else waiting on them ran either.
+    private nonisolated static let readingQueue = DispatchQueue(label: "Screenshot.reading", qos: .userInitiated)
+
+    nonisolated static func reading<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            readingQueue.async { continuation.resume(with: Result { try work() }) }
+        }
+    }
+
     // Each place the texts are found, padded as a video's boxes are, in the image's pixels.
     nonisolated static func find(_ texts: [String], in image: CGImage) throws -> [(text: String, rect: CGRect)] {
         let width = image.width, height = image.height
-        var made: CVPixelBuffer?
-        let attributes = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
-        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &made) == kCVReturnSuccess, let buffer = made
-        else { throw CocoaError(.fileReadUnknown) }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        // A window's clear corners read as white rather than black.
-        context?.setFillColor(CGColor(gray: 1, alpha: 1))
-        context?.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        CVPixelBufferUnlockBaseAddress(buffer, [])
-        guard context != nil else { throw CocoaError(.fileReadUnknown) }
+        let buffer = try buffer(of: image)
         let found = try TextFinder.recognize(texts, in: buffer, level: .accurate, tiles: TextFinder.tiles(width: width, height: height))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -168,6 +209,82 @@ final class Screenshot {
             let pixels = CGRect(x: place.box.minX * Double(width), y: place.box.minY * Double(height),
                                 width: place.box.width * Double(width), height: place.box.height * Double(height))
             return (place.text, TextCover.fitted(padded, around: pixels, in: frame).intersection(bounds))
+        }
+    }
+
+    // The image as a BGRA buffer, as Vision and TextLook read it.
+    private nonisolated static func buffer(of image: CGImage) throws -> CVPixelBuffer {
+        let width = image.width, height = image.height
+        var made: CVPixelBuffer?
+        let attributes = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
+        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &made) == kCVReturnSuccess, let buffer = made
+        else { throw CocoaError(.fileReadUnknown) }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { throw CocoaError(.fileReadUnknown) }
+        // A window's clear corners read as white rather than black.
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return buffer
+    }
+
+    // Every word in the image, each once. It's read in overlapping tiles, as video frames are, so small print isn't missed,
+    // and a word cut by a tile's side is left to a tile that has it whole.
+    nonisolated static func words(in image: CGImage) throws -> [Word] {
+        let buffer = try buffer(of: image)
+        let width = Double(image.width), height = Double(image.height)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let frame = TextLook.Frame(buffer) else { throw CocoaError(.fileReadUnknown) }
+        var words: [Word] = []
+        for tile in TextFinder.tiles(width: image.width, height: image.height) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cvPixelBuffer: tile == bounds ? buffer : try frame.crop(tile)).perform([request])
+            for observation in request.results ?? [] {
+                guard let candidate = observation.topCandidates(1).first else { continue }
+                for piece in candidate.string.split(whereSeparator: \.isWhitespace) {
+                    guard let box = (try? candidate.boundingBox(for: piece.startIndex..<piece.endIndex))??.boundingBox else { continue }
+                    let rect = CGRect(x: tile.minX + box.minX * tile.width, y: tile.minY + (1 - box.maxY) * tile.height,
+                                      width: box.width * tile.width, height: box.height * tile.height)
+                    let margin = max(4, rect.height)
+                    let cut = (tile.minX > 0 && rect.minX - tile.minX < margin) || (tile.maxX < width && tile.maxX - rect.maxX < margin)
+                        || (tile.minY > 0 && rect.minY - tile.minY < margin) || (tile.maxY < height && tile.maxY - rect.maxY < margin)
+                    guard !cut, !words.contains(where: { overlap($0.rect, rect) > 0.5 }) else { continue }
+                    let read = CGRect(x: rect.minX / width, y: rect.minY / height, width: rect.width / width, height: rect.height / height)
+                    let inked = TextFinder.inked(read, in: frame, sideways: read.width / Double(piece.count))
+                    let ink = CGRect(x: inked.minX * width, y: inked.minY * height, width: inked.width * width, height: inked.height * height)
+                    let padded = TextCover.rect(for: inked, characters: piece.count, width: width, height: height)
+                    words.append(Word(text: String(piece), rect: ink, cover: TextCover.fitted(padded, around: ink, in: frame).intersection(bounds)))
+                }
+            }
+        }
+        return words
+    }
+
+    // How much of the smaller rectangle the two share.
+    private nonisolated static func overlap(_ a: CGRect, _ b: CGRect) -> Double {
+        let shared = a.intersection(b)
+        guard !shared.isNull else { return 0 }
+        return shared.width * shared.height / max(min(a.width * a.height, b.width * b.height), 1)
+    }
+
+    // Whether `next` comes straight after `word` on the same line, with no other word between.
+    nonisolated static func follows(_ next: Word, _ word: Word, among words: [Word]) -> Bool {
+        func sameLine(_ a: Word, _ b: Word) -> Bool {
+            min(a.rect.maxY, b.rect.maxY) - max(a.rect.minY, b.rect.minY) >= min(a.rect.height, b.rect.height) / 2
+        }
+        let gap = next.rect.minX - word.rect.maxX
+        guard next != word, sameLine(next, word), next.rect.midX > word.rect.midX,
+              gap <= 1.5 * max(next.rect.height, word.rect.height) else { return false }
+        return !words.contains { other in
+            other != next && other != word && sameLine(other, word) && other.rect.midX > word.rect.midX && other.rect.midX < next.rect.midX
         }
     }
 

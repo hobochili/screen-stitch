@@ -1,8 +1,7 @@
 import SwiftUI
 
-// A screenshot and its boxes. Drag over anything to cover it, type text to find and cover it, and click a box to take
-// it off. Copy puts it on the clipboard and in the screenshots folder, then closes. Save only saves it. Delete closes
-// without keeping anything.
+// A screenshot and its boxes. Click a word to cover it, and the next word along to cover the phrase. Drag over anything,
+// or type text, to cover it, and click a box to take it off. Copy saves it and puts it on the clipboard, then closes.
 struct ScreenshotEditor: View {
     static let margin: CGFloat = 16
     // The controls' height with one line of status, for sizing the window.
@@ -12,9 +11,12 @@ struct ScreenshotEditor: View {
     let shot: Screenshot
     let close: () -> Void
     @State private var draft = ""
+    @FocusState private var typing: Bool
     // A box being dragged out, in the shown picture's points.
     @State private var drag: CGRect?
     @State private var hovered: UUID?
+    // Where the pointer is over the picture, in the shown picture's points.
+    @State private var pointer: CGPoint?
     @State private var saveFailure: String?
 
     var body: some View {
@@ -49,6 +51,15 @@ struct ScreenshotEditor: View {
                 boxView(box, rect: CGRect(x: box.rect.minX * toShown, y: box.rect.minY * toShown,
                                           width: box.rect.width * toShown, height: box.rect.height * toShown))
             }
+            // What a click would cover, while the pointer is on a word that isn't covered yet.
+            if let area = clickable(toShown: toShown) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.accentColor.opacity(0.18))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.accentColor, lineWidth: 1.5))
+                    .frame(width: area.width, height: area.height)
+                    .offset(x: area.minX, y: area.minY)
+                    .allowsHitTesting(false)
+            }
             if let drag {
                 Rectangle()
                     .fill(.black.opacity(0.55))
@@ -59,6 +70,15 @@ struct ScreenshotEditor: View {
             }
         }
         .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            if case let .active(point) = phase { pointer = point } else { pointer = nil }
+        }
+        .pointerStyle(clickable(toShown: toShown) == nil ? nil : .link)
+        .onTapGesture { point in
+            if let word = shot.word(at: CGPoint(x: point.x / toShown, y: point.y / toShown)) {
+                shot.cover(word)
+            }
+        }
         // One shadow around the whole picture, not one blurring each box's edges.
         .compositingGroup()
         .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
@@ -72,6 +92,14 @@ struct ScreenshotEditor: View {
             }
             drag = nil
         })
+    }
+
+    // The area a click would cover, in the shown picture's points. Nil unless the pointer is on a word, not a box.
+    private func clickable(toShown: CGFloat) -> CGRect? {
+        guard drag == nil, hovered == nil, let pointer,
+              let word = shot.word(at: CGPoint(x: pointer.x / toShown, y: pointer.y / toShown)) else { return nil }
+        let rect = shot.phrase(with: word).rect
+        return CGRect(x: rect.minX * toShown, y: rect.minY * toShown, width: rect.width * toShown, height: rect.height * toShown)
     }
 
     // Black, as it will be burned in. Pointing at it shows it can be taken off.
@@ -110,6 +138,7 @@ struct ScreenshotEditor: View {
             HStack(spacing: 8) {
                 TextField("Text to redact", text: $draft)
                     .textFieldStyle(.roundedBorder)
+                    .focused($typing)
                     .frame(width: 220)
                     .onSubmit { if canRedact { redact(text) } }
                 Button("Redact") { redact(text) }
@@ -128,7 +157,8 @@ struct ScreenshotEditor: View {
                     .help(shot.original == nil ? "Save it as a PNG in \(displayPath(model.screenshotsFolder))"
                         : "Save a redacted copy as a PNG in \(displayPath(model.screenshotsFolder)). The original isn't changed.")
                 Button("Copy") { copy() }
-                    .keyboardShortcut("c")
+                    // While there's text in the field, ⌘C copies that text instead.
+                    .keyboardShortcut(typing && !draft.isEmpty ? nil : KeyboardShortcut("c"))
                     .buttonStyle(.borderedProminent)
                     .disabled(shot.isSearching)
                     .help("Copy it to the clipboard, save it in \(displayPath(model.screenshotsFolder)) and close")
@@ -158,7 +188,7 @@ struct ScreenshotEditor: View {
             Text(verbatim: "Saved as “\(file.lastPathComponent)” in \(displayPath(file.deletingLastPathComponent())).")
                 .foregroundStyle(.secondary)
         } else {
-            let hint = Text("Drag over anything to cover it. Click a box to take it off.")
+            let hint = Text("Click a word to cover it, or drag over anything. Click a box to take it off.")
                 .foregroundStyle(.tertiary)
             if let note = shot.note {
                 Text(verbatim: note).foregroundStyle(shot.noteWarns ? .orange : .secondary) + Text(verbatim: " ") + hint

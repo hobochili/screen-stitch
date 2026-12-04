@@ -117,6 +117,7 @@ final class ScreenshotFlow {
 
     private func edit(_ shot: Screenshot) {
         shot.cover(model?.activeHiddenText ?? [], fromList: true)
+        shot.readWords()
         screens.open(shot)
     }
 }

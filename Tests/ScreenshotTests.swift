@@ -39,9 +39,9 @@ private func decode(_ data: Data) -> CGImage? {
     CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
 }
 
-// Every text Vision reads in the image, of those given.
-private func readable(_ texts: [String], in image: CGImage) throws -> Set<String> {
-    Set(try Screenshot.find(texts, in: image).map(\.text))
+// Every text Vision reads in the image, of those given, read the way the app reads screenshots.
+private func readable(_ texts: [String], in image: CGImage) async throws -> Set<String> {
+    Set(try await Screenshot.reading { try Screenshot.find(texts, in: image) }.map(\.text))
 }
 
 // A Retina screenshot of a receipt: the card number is on the Redact Text list, the order number isn't.
@@ -84,7 +84,7 @@ private let receipt = textImage(width: 1200, height: 300, scale: 2, lines: [
         #expect(shot.boxes.map(\.text) == ["4242"])
         #expect(shot.note == "Covered “4242” from your Redact Text list, in 1 place.")
         let burned = try #require(Screenshot.burn(shot.boxes.map(\.rect), into: shot.image))
-        #expect(try readable(["4242", "55407", "Booked"], in: burned) == ["55407", "Booked"])
+        #expect(try await readable(["4242", "55407", "Booked"], in: burned) == ["55407", "Booked"])
     }
 
     @Test func typedTextIsCoveredOnlyWhereItIs() async throws {
@@ -117,7 +117,7 @@ private let receipt = textImage(width: 1200, height: 300, scale: 2, lines: [
         #expect(shot.copy(to: pasteboard))
         let copied = try #require(pasteboard.data(forType: .png).flatMap(decode))
         #expect(copied.width == 1200 && copied.height == 300)
-        #expect(try readable(["4242", "55407"], in: copied) == ["55407"])
+        #expect(try await readable(["4242", "55407"], in: copied) == ["55407"])
         #expect(pasteboard.data(forType: .tiff) != nil)
     }
 
@@ -204,6 +204,38 @@ private let receipt = textImage(width: 1200, height: 300, scale: 2, lines: [
         #expect(trashed == [file])
         #expect(shot.savedFile == nil && !shot.isSaved)
         #expect(FileManager.default.fileExists(atPath: original.path))
+    }
+
+    @Test func everyWordIsReadOnce() async throws {
+        let shot = Screenshot(image: receipt, scale: 2)
+        await shot.readWords().value
+        #expect(shot.words.map(\.text).sorted() == ["4242", "55407", "Booked", "Order", "card", "ending", "is", "its", "on", "on",
+                                                    "the", "today", "way"])
+        #expect(shot.words.allSatisfy { $0.cover.contains($0.rect) })
+    }
+
+    @Test func clickingTheNextWordAlongCoversThePhrase() async throws {
+        let shot = Screenshot(image: receipt, scale: 2)
+        await shot.readWords().value
+        func word(_ text: String) throws -> Screenshot.Word {
+            try #require(shot.words.filter { $0.text == text }.min { $0.rect.minY < $1.rect.minY })
+        }
+        shot.cover(try word("ending"))
+        // The word after it joins its box, and so does the one before.
+        shot.cover(try word("4242"))
+        shot.cover(try word("card"))
+        #expect(shot.boxes.map(\.text) == ["card ending 4242"])
+        // A word further along, or on another line, gets a box of its own.
+        shot.cover(try word("Booked"))
+        shot.cover(try word("55407"))
+        #expect(shot.boxes.count == 3)
+        // A word between two phrases joins them into one.
+        shot.cover(try word("the"))
+        #expect(shot.phrase(with: try word("on")).joins.count == 2)
+        shot.cover(try word("on"))
+        #expect(Set(shot.boxes.compactMap(\.text)) == ["Booked on the card ending 4242", "55407"])
+        let burned = try #require(Screenshot.burn(shot.boxes.map(\.rect), into: shot.image))
+        #expect(try await readable(["Booked", "card", "4242", "today", "55407", "Order"], in: burned) == ["today", "Order"])
     }
 
     @Test func theFrontmostWindowUnderThePointerIsTaken() {

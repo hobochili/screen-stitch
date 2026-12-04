@@ -307,7 +307,9 @@ The bar near the bottom of the screen also offers a window (click it), a whole d
 cancels.
 
 The screenshot opens in an editor, with text on your [Redact Text](#redacting-text) list already covered. To cover
-something else, drag over it, or type the text and click **Redact**. Click a box to take it off.
+something else, click a word. Click the word next to it and the box grows to cover both, so a few clicks cover a phrase.
+Pointing at a word outlines what a click would cover. You can also drag over anything, or type text and click **Redact**
+to cover every place it appears. Click a box to take it off.
 
 - **Copy** puts it on the clipboard, saves it in the screenshots folder, and closes the editor.
 - **Save** only saves it. Saving again after a change saves over the same file.
