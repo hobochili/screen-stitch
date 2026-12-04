@@ -77,6 +77,15 @@ final class StitchModel {
     @ObservationIgnored var readyAnchor: URL?
     // Set while files are dragged out of the tray, so the window doesn't offer to take them back.
     var isDraggingReady = false
+    // Boxes drawn by hand over clips, by clip file, for what the text search doesn't find.
+    var drawnBoxes: [URL: [DrawnBox]] = [:] {
+        didSet {
+            clearResult()
+            scheduleSave()
+        }
+    }
+    // The clip open in Draw Redactions.
+    var redactingClip: ClipRedaction?
     // Which saved video the Saved line shows, when there are several. Nil means the newest.
     var shownVideo: URL?
     // Where the session is kept between launches. Tests use a file of their own, or none.
@@ -473,6 +482,8 @@ final class StitchModel {
             recordings: sessionRecordings.sorted { $0.path < $1.path },
             outputs: sessionOutputs,
             ready: readyFiles,
+            drawnBoxes: Dictionary(uniqueKeysWithValues: drawnBoxes.filter { url, boxes in !boxes.isEmpty && clips.contains { $0.url == url } }
+                .map { ($0.key.path, $0.value) }),
             hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { sessionOutputs.contains($0.key) }.map { ($0.key.path, $0.value) })
         )
         try? saved.save(to: sessionFile)
@@ -519,6 +530,9 @@ final class StitchModel {
         // A session kept before the tray had only its videos.
         let ready = saved.ready ?? saved.outputs
         readyFiles = ready + readyFiles.filter { !ready.contains($0) }
+        for (path, boxes) in saved.drawnBoxes ?? [:] where restored.contains(where: { $0.clip?.url.path == path }) {
+            drawnBoxes[URL(fileURLWithPath: path)] = boxes
+        }
         for (path, record) in saved.hiddenRecords ?? [:] {
             hiddenRecords[URL(fileURLWithPath: path)] = record
         }
@@ -1175,6 +1189,7 @@ final class StitchModel {
         sessionOutputs = []
         readyFiles = []
         readyPicks = []
+        drawnBoxes = [:]
         hiddenRecords = [:]
         checkedVideos = []
         shownVideo = nil
@@ -1319,7 +1334,8 @@ final class StitchModel {
     // Title cards and boxes over hidden text have to be drawn into the video, so a session with either can't be joined
     // as is. Until the search is done, hidden text counts as found.
     var canCombineWithoutCompressing: Bool {
-        titleCards.isEmpty && EncodeJob.canJoin(clips) && clips.allSatisfy { hiddenTextTracks(for: $0)?.isEmpty == true }
+        titleCards.isEmpty && EncodeJob.canJoin(clips)
+            && clips.allSatisfy { hiddenTextTracks(for: $0)?.isEmpty == true && drawnBoxes[$0.url, default: []].isEmpty }
     }
 
     // Clips whose files were moved, renamed or deleted after they were added, named so they can be found.
@@ -1386,8 +1402,11 @@ final class StitchModel {
         }
         let texts = activeHiddenText
         // Joining as is can't cover text, so it's only for clips where none was found.
+        let boxes = Dictionary(uniqueKeysWithValues: clips.compactMap { clip in
+            drawnBoxes[clip.url].flatMap { $0.isEmpty ? nil : (clip.id, $0) }
+        })
         let export = Export(output: output, items: items, size: outputSize, quality: quality, texts: texts,
-                            joins: !compressing && canCombineWithoutCompressing, session: sessionNumber)
+                            joins: !compressing && canCombineWithoutCompressing, session: sessionNumber, boxes: boxes)
         exports.append(export)
         state = .idle
         let clipCount = export.clips.count == 1 ? "1 clip" : "\(export.clips.count) clips"
@@ -1405,7 +1424,7 @@ final class StitchModel {
         // Standardizing only strips /private from paths that exist, so do it on the folder.
         seenFiles.insert(next.output.deletingLastPathComponent().standardizedFileURL.appendingPathComponent(next.output.lastPathComponent))
         log("Started “\(next.name)”")
-        if !next.texts.isEmpty, !next.joins {
+        if !next.texts.isEmpty || !next.boxes.isEmpty, !next.joins {
             redact(next)
         } else {
             startFFmpeg(next)
@@ -1423,8 +1442,8 @@ final class StitchModel {
         log("“\(export.name)”: \(stage)")
     }
 
-    // Finishes looking for the text, writes a covered copy of each clip it was found in, then hands the copies to
-    // FFmpeg in place of those clips. Searching, covering and compressing share one progress bar.
+    // Finishes looking for the text, writes a covered copy of each clip it was found in or has boxes drawn on, then
+    // hands the copies to FFmpeg in place of those clips. Searching, covering and compressing share one progress bar.
     private func redact(_ export: Export) {
         let stop = CancelFlag()
         export.coverStop = stop
@@ -1467,19 +1486,19 @@ final class StitchModel {
                 }
                 export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, size: export.size)
 
-                let coverTotal = max(clips.filter { tracks[$0.id] != nil }.reduce(0) { $0 + $1.duration }, 0.001)
+                let covering = clips.filter { tracks[$0.id] != nil || export.boxes[$0.id] != nil }
+                let coverTotal = max(covering.reduce(0) { $0 + $1.duration }, 0.001)
                 // Split what's left of the bar now that it's known which clips need a covered copy.
-                let rest = Export.shares(searching: 0, redacting: tracks.isEmpty ? 0 : coverTotal, total: export.duration).cover
+                let rest = Export.shares(searching: 0, redacting: covering.isEmpty ? 0 : coverTotal, total: export.duration).cover
                 let coverShare = (1 - searchShare) * rest
                 var done = 0.0
-                for clip in clips {
-                    guard let found = tracks[clip.id] else { continue }
+                for clip in covering {
                     redacting = clip.name
-                    setStage(export, "Redacting text in “\(clip.name)”")
+                    setStage(export, "Redacting “\(clip.name)”")
                     let copy = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-covered-\(UUID().uuidString).mov")
                     export.coverCopies.append(copy)
                     let before = done
-                    try await TextCover.write(clip.url, covering: found, to: copy, progress: { value in
+                    try await TextCover.write(clip.url, covering: tracks[clip.id] ?? [], drawn: export.boxes[clip.id] ?? [], to: copy, progress: { value in
                         Task { @MainActor in export.progress = searchShare + coverShare * (before + value * clip.duration) / coverTotal }
                     }, stop: stop, pause: export.coverPause)
                     done += clip.duration

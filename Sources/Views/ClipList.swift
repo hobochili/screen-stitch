@@ -313,6 +313,20 @@ struct ClipRow: View {
                 .foregroundStyle(.secondary)
                 .help(model.hiddenTooltip(for: clip))
             }
+            let drawn = model.boxes(in: clip).count
+            Button { model.drawRedactions(in: clip) } label: {
+                if drawn > 0 {
+                    Label("\(drawn)", systemImage: "rectangle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .monospacedDigit()
+                } else {
+                    Image(systemName: "rectangle.dashed")
+                }
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(drawn == 0 ? "Draw Redactions: cover anything by hand, such as text the search misses"
+                : drawn == 1 ? "1 box drawn over this clip. Click to change it." : "\(drawn) boxes drawn over this clip. Click to change them.")
             if clip.audioStreams > 0 {
                 Image(systemName: "speaker.wave.2")
                     .foregroundStyle(.secondary)
@@ -340,6 +354,7 @@ struct ClipRow: View {
         .contextMenu {
             let targets = model.targets(for: clip.id)
             Button("Preview") { model.preview(clip) }
+            Button("Draw Redactions…") { model.drawRedactions(in: clip) }
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting(model.clips.filter { targets.contains($0.id) }.map(\.url))
             }

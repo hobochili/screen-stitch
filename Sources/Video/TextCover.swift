@@ -1,7 +1,7 @@
 @preconcurrency import AVFoundation
 
-// Writes a copy of a clip with hidden text covered by solid boxes, for FFmpeg to use in place of the original. Sound is
-// copied as it is.
+// Writes a copy of a clip with hidden text and hand-drawn areas covered by solid boxes, for FFmpeg to use in place of
+// the original. Sound is copied as it is.
 enum TextCover {
     // A track's box with padding, in pixels from the top left. The padding covers slivers of letters at the edges, and
     // looks are compared over this area.
@@ -61,7 +61,7 @@ enum TextCover {
         return (own, next)
     }
 
-    static func write(_ source: URL, covering tracks: [TextTrack], to output: URL,
+    static func write(_ source: URL, covering tracks: [TextTrack], drawn: [DrawnBox] = [], to output: URL,
                       progress: @escaping @Sendable (Double) -> Void = { _ in }, stop: CancelFlag = CancelFlag(),
                       pause: PauseGate = PauseGate()) async throws {
         let asset = AVURLAsset(url: source)
@@ -79,7 +79,7 @@ enum TextCover {
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
                     try write(asset: asset, video: video, audio: Array(zip(audio, audioFormats)), size: size, transform: transform,
-                              color: color, duration: duration, tracks: tracks.map { $0.steadied() }, to: output, progress: progress,
+                              color: color, duration: duration, tracks: tracks.map { $0.steadied() }, drawn: drawn, to: output, progress: progress,
                               stop: stop, pause: pause)
                 })
             }
@@ -87,7 +87,8 @@ enum TextCover {
     }
 
     private static func write(asset: AVURLAsset, video: AVAssetTrack, audio: [(AVAssetTrack, CMFormatDescription?)], size: CGSize,
-                              transform: CGAffineTransform, color: [String: String]?, duration: Double, tracks: [TextTrack], to output: URL,
+                              transform: CGAffineTransform, color: [String: String]?, duration: Double, tracks: [TextTrack], drawn: [DrawnBox],
+                              to output: URL,
                               progress: @escaping @Sendable (Double) -> Void, stop: CancelFlag, pause: PauseGate) throws {
         try? FileManager.default.removeItem(at: output)
         let reader = try AVAssetReader(asset: asset)
@@ -154,7 +155,7 @@ enum TextCover {
                 do {
                     guard let buffer = CMSampleBufferGetImageBuffer(sample) else { throw CocoaError(.fileReadCorruptFile) }
                     try ahead.read(through: time.seconds + TextTrack.backfill)
-                    try cover(buffer, at: time.seconds, tracks: tracks, looks: &looks, firstLooks: ahead.looks)
+                    try cover(buffer, at: time.seconds, tracks: tracks, drawn: drawn, looks: &looks, firstLooks: ahead.looks)
                     if adaptor.append(buffer, withPresentationTime: time) {
                         let done = duration > 0 ? min(time.seconds / duration, 1) : 0
                         if done - reported >= 0.005 {
@@ -219,13 +220,14 @@ enum TextCover {
 
     // Outside close readings, a box drawn while its text goes unread stays only where the text looks as it did when read
     // (the last reading, or the first for a box drawn early), so boxes don't linger after text scrolls away or show up
-    // before it arrives.
-    private static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], looks: inout [Int: TextLook],
-                              firstLooks: [Int: TextLook]) throws {
+    // before it arrives. A box drawn by hand covers exactly where it was drawn, whatever the picture.
+    private static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], drawn hand: [DrawnBox],
+                              looks: inout [Int: TextLook], firstLooks: [Int: TextLook]) throws {
         let boxes = tracks.indices.compactMap { index in
             tracks[index].box(at: time).map { (index, $0, false) } ?? tracks[index].earlyBox(at: time).map { (index, $0, true) }
         }
-        guard !boxes.isEmpty else { return }
+        let shown = hand.filter { $0.covers(time) }
+        guard !boxes.isEmpty || !shown.isEmpty else { return }
         guard CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { throw CocoaError(.fileWriteUnknown) }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
@@ -256,6 +258,10 @@ enum TextCover {
             let pixels = CGRect(x: box.minX * Double(width), y: box.minY * Double(height), width: box.width * Double(width),
                                 height: box.height * Double(height))
             drawn.append(Self.fitted(padded, around: pixels, in: frame))
+        }
+        for box in shown {
+            drawn.append(CGRect(x: box.rect.minX * Double(width), y: box.rect.minY * Double(height), width: box.rect.width * Double(width),
+                                height: box.rect.height * Double(height)).integral)
         }
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         for rect in drawn {

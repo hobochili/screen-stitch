@@ -173,7 +173,8 @@ remembers the list between sessions. While anything is redacted, the footer's sw
 for example "Redact Text · 9611 and 9820 · Looking through clip 2 of 5… 40%". Click the words to reopen the sheet.
 
 Text that isn't found isn't covered. When that happens, the status turns orange and the footer says "If it's in the
-video, it won't be covered." If you can see the text in a clip, add it again the way it's written there.
+video, it won't be covered." If you can see the text in a clip, add it again the way it's written there, or
+[draw a box over it](#drawing-redactions).
 
 Turning the footer's switch off, or the one at the top right of the sheet, keeps your list but redacts nothing, and the
 list turns grey. Turning it on again opens the sheet. **Clear List…** at the bottom left removes every entry, after
@@ -188,7 +189,7 @@ Stitch takes about a minute longer while it gets text recognition ready, and the
 text.
 
 When you click **Combine & Compress…**, Screen Stitch waits for any search still running, then redacts the text and
-compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting text in “clip.mov”".
+compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting “clip.mov”".
 The search is the same one the footer shows, so while the save waits on it, the footer says "Looking through the clip
 for the save…" and leaves the percentage to the bottom bar, which counts the search as the first part of the save.
 
@@ -214,6 +215,23 @@ was redacted. Play the video through to check the text really isn't in it before
 - Very small text, such as inside a scaled-down picture of another screen, can't be read reliably, so it may not be
   found.
 - Text in rotated video can't be found yet. Screen Stitch says so instead of skipping the clip.
+
+### Drawing redactions
+
+For anything the search misses, such as a phone number it can't read, or something that isn't text at all, draw a box
+over it yourself. Click the box icon in a clip's row, or right-click the clip and choose **Draw Redactions…**. The clip
+opens in a player.
+
+1. Find a moment where the thing shows, then pause. Space plays and pauses, and ← and → step one frame.
+2. Drag over it. The box covers the whole clip to start with, so nothing slips through.
+3. To cover only part of the clip, go to where it first shows and click **Start Here**, then to where it goes and click
+   **End Here**. You can also drag the ends of the box's bar under the timeline. **Whole Clip** puts it back.
+
+A box is black while it covers the frame on screen, and a dashed outline when it doesn't. Click one to pick it, and
+**Delete** (or ⌫) removes it. A box stays where you drew it, so if the thing moves, as when a page scrolls, draw another
+box for where it moves to. The clip's row shows how many boxes it has. They're burned into the video you save, as
+found text is, and kept with the session. **Check Redactions…** doesn't list them yet, so play the saved video through
+to check them.
 - Only what's on screen is redacted. Sound isn't changed.
 
 ## Combining

@@ -22,6 +22,8 @@ final class Export: Identifiable {
     let texts: [String]
     // Joins the clips as they are, which only works when nothing in them needs covering.
     let joins: Bool
+    // Boxes drawn over clips when it was started, by clip.
+    let boxes: [UUID: [DrawnBox]]
     // Which session it came from, so a finished export only shows in that session.
     let session: Int
     // A Single Recording export compresses one recording outside the session. Once it's saved, the recording is
@@ -29,7 +31,7 @@ final class Export: Identifiable {
     let isSingle: Bool
     let keepsOriginal: Bool
     var status = Status.waiting
-    // What it's doing now, such as "Redacting text in “clip.mov”".
+    // What it's doing now, such as "Redacting “clip.mov”".
     var stage: String?
     var progress = 0.0 {
         didSet {
@@ -55,13 +57,14 @@ final class Export: Identifiable {
     @ObservationIgnored var stageStartedAt = Date()
 
     init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int,
-         isSingle: Bool = false, keepsOriginal: Bool = true) {
+         boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true) {
         self.output = output
         self.items = items
         self.size = size
         self.quality = quality
         self.texts = texts
         self.joins = joins
+        self.boxes = boxes
         self.session = session
         self.isSingle = isSingle
         self.keepsOriginal = keepsOriginal

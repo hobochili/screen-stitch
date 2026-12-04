@@ -84,6 +84,10 @@ struct ContentView: View {
             TargetPicker()
                 .environment(model)
         }
+        .sheet(item: Binding(get: { model.redactingClip }, set: { if $0 == nil { model.closeRedactions() } })) { redaction in
+            DrawRedactionsSheet(redaction: redaction)
+                .environment(model)
+        }
         .sheet(isPresented: Binding(get: { model.showsHideTextList }, set: { model.showsHideTextList = $0 })) {
             HideTextListSheet()
                 .environment(model)
