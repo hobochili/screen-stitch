@@ -40,6 +40,7 @@ struct ExportQueueTests {
         #expect(FileManager.default.fileExists(atPath: folder.file("first.mp4").path))
         // Each video shows only in the session it came from.
         #expect(model.sessionOutputs.map(\.lastPathComponent) == ["second.mp4"])
+        #expect(model.readyFiles.map(\.lastPathComponent) == ["second.mp4"])
         if case let .done(output, _, _) = model.state {
             #expect(output.lastPathComponent == "second.mp4")
         } else {

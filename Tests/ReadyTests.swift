@@ -1,0 +1,186 @@
+import AppKit
+import Testing
+
+// A small white picture with a black square, to save as a screenshot.
+private let picture: CGImage = {
+    let context = CGContext(data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+    context.setFillColor(CGColor(gray: 0, alpha: 1))
+    context.fill(CGRect(x: 20, y: 20, width: 40, height: 40))
+    return context.makeImage()!
+}()
+
+@MainActor
+@Suite struct ReadyTests {
+    private let folder: TemporaryFolder
+    private let model: StitchModel
+
+    init() throws {
+        folder = try TemporaryFolder()
+        model = StitchModel()
+        model.useGlobalShortcuts = false
+        model.screenshotsFolder = folder.url
+    }
+
+    private func file(_ name: String) throws -> URL {
+        let url = folder.file(name)
+        try Data(name.utf8).write(to: url)
+        return url
+    }
+
+    private func settle(until done: () -> Bool) async {
+        for _ in 0..<400 where !done() {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+    }
+
+    @Test func savedFilesQueueOldestFirstAndGoneOnesDropOut() throws {
+        let video = try file("Demo combined.mp4"), first = try file("one.png"), second = try file("two.png")
+        model.addReady(video)
+        model.addReady(first)
+        model.addReady(second)
+        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "one.png", "two.png"])
+        // Saved over, it's the newest again.
+        model.addReady(first)
+        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "two.png", "one.png"])
+        try FileManager.default.removeItem(at: second)
+        model.refreshReady()
+        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "one.png"])
+        #expect(model.ready.map(\.isScreenshot) == [false, true])
+    }
+
+    @Test func savingCopyingAndDeletingAScreenshotFillTheTray() throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let saved = Screenshot(image: picture, scale: 1)
+        try model.save(saved)
+        let copied = Screenshot(image: picture, scale: 1, date: Date(timeIntervalSinceNow: -60))
+        #expect(try model.copy(copied, to: pasteboard))
+        let files = try [#require(saved.savedFile), #require(copied.savedFile)]
+        #expect(model.readyFiles == files)
+        var trashed: [URL] = []
+        model.moveToTrash = { trashed.append($0); return nil }
+        try model.delete(saved)
+        #expect(trashed == [files[0]])
+        #expect(model.readyFiles == [files[1]])
+    }
+
+    @Test func picksWorkAsInTheFinderAndADragTakesThemAll() throws {
+        let files = try ["1.png", "2.png", "3.png", "4.png"].map(file)
+        files.forEach(model.addReady)
+        model.pick(files[1], .only)
+        #expect(model.readyToDrag(files[1]) == [files[1]])
+        model.pick(files[3], .toggle)
+        #expect(model.readyToDrag(files[1]) == [files[1], files[3]])
+        // A file that isn't picked is dragged on its own.
+        #expect(model.readyToDrag(files[0]) == [files[0]])
+        model.pick(files[3], .toggle)
+        #expect(model.readyPicks == [files[1]])
+        // ⇧-click picks everything from the last file clicked.
+        model.pick(files[1], .only)
+        model.pick(files[3], .range)
+        #expect(model.readyToDrag(files[2]) == [files[1], files[2], files[3]])
+        model.pick(files[0], .range)
+        #expect(model.readyPicks == [files[0], files[1]])
+        // A file that's gone is no longer picked.
+        model.trashReady([files[1]])
+        #expect(model.readyPicks == [files[0]])
+    }
+
+    @Test func copyingPutsTheFilesOnTheClipboardAndALoneScreenshotAsAPicture() throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let shot = folder.file("shot.png")
+        try #require(Screenshot.png(picture, scale: 1)).write(to: shot)
+        let video = try file("take.mp4")
+        model.copyReady([shot], to: pasteboard)
+        #expect(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] == [shot])
+        #expect(pasteboard.data(forType: .png) == (try Data(contentsOf: shot)))
+        model.copyReady([video, shot], to: pasteboard)
+        #expect(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] == [video, shot])
+        #expect(pasteboard.data(forType: .png) == nil)
+    }
+
+    @Test func movingToTheTrashTakesFilesOffAndSaysWhichCouldntGo() throws {
+        let files = try ["keep.png", "stuck.png", "gone.png"].map(file)
+        files.forEach(model.addReady)
+        model.moveToTrash = { url in
+            if url.lastPathComponent == "stuck.png" { throw CocoaError(.fileWriteNoPermission) }
+            return nil
+        }
+        model.trashReady(Array(files.dropFirst()))
+        #expect(model.readyFiles == [files[0], files[1]])
+        #expect(model.warning == "Couldn't move to the Trash: stuck.png")
+    }
+
+    @Test func clearingNamesTheScreenshotsAndCanTrashThem() throws {
+        let video = try file("Demo combined.mp4"), first = try file("one.png"), second = try file("two.png")
+        model.sessionOutputs = [video]
+        [video, first, second].forEach(model.addReady)
+        var prompt = model.clearPrompt
+        #expect(prompt.choices.map(\.label) == ["Keep Files", "Move Files to Trash"])
+        #expect(prompt.message.hasPrefix("Keep Files leaves the 1 video and 2 screenshots saved in this session where they are."))
+        model.items = [.clip(makeClip("Clip 1.mov"))]
+        prompt = model.clearPrompt
+        #expect(prompt.message.contains("Move Everything to Trash moves the clip and the 1 video and 2 screenshots saved in this session."))
+        model.items = []
+        try FileManager.default.removeItem(at: video)
+        try FileManager.default.removeItem(at: second)
+        prompt = model.clearPrompt
+        #expect(prompt.choices.map(\.label) == ["Keep Files", "Move Screenshot to Trash"])
+        #expect(prompt.message.hasPrefix("Keep Files leaves the screenshot, “one.png”, where it is."))
+        var trashed: [URL] = []
+        model.moveToTrash = { trashed.append($0); return nil }
+        model.clearSession(.moveEverything)
+        #expect(trashed == [first])
+        #expect(model.readyFiles.isEmpty && model.ready.isEmpty)
+    }
+
+    @Test func earlierFilesLeaveOutTheTrays() async throws {
+        let recordings = try TemporaryFolder()
+        model.recordingsFolder = recordings.url
+        let old = try file("old.png"), new = try file("new.png")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: old.path)
+        model.mode = .single
+        defer {
+            model.mode = .stitch
+            StitchModel.defaults.removeObject(forKey: "mode")
+        }
+        model.refreshRecentVideos()
+        await settle { model.recentVideos.count == 2 }
+        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["new.png", "old.png"])
+        model.addReady(new)
+        await settle { model.recentVideos.count == 1 }
+        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["old.png"])
+        model.clearSession(.keepFiles)
+        await settle { model.recentVideos.count == 2 }
+        #expect(model.recentVideos.count == 2)
+    }
+
+    @Test(.enabled(if: tools != nil, "needs FFmpeg"))
+    func theTrayComesBackAfterARelaunch() async throws {
+        let session = folder.file("session.json")
+        let shot = try file("shot.png"), video = try file("Demo combined.mp4")
+        model.sessionFile = session
+        model.sessionOutputs = [video]
+        model.addReady(video)
+        model.addReady(shot)
+        model.saveSession()
+        let after = StitchModel()
+        after.useGlobalShortcuts = false
+        after.sessionFile = session
+        await after.restoreSession()?.value
+        #expect(after.readyFiles == [video, shot])
+        // A session kept before there was a tray brings back its videos.
+        var saved = try #require(SavedSession.load(from: session))
+        saved.ready = nil
+        try saved.save(to: session)
+        let older = StitchModel()
+        older.useGlobalShortcuts = false
+        older.sessionFile = session
+        await older.restoreSession()?.value
+        #expect(older.readyFiles == [video])
+    }
+}

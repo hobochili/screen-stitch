@@ -63,6 +63,20 @@ final class StitchModel {
     var sessionOutputs: [URL] = [] {
         didSet { scheduleSave() }
     }
+    // The session's saved videos and screenshots, oldest first, for the Ready to Attach tray.
+    var readyFiles: [URL] = [] {
+        didSet {
+            scheduleSave()
+            refreshReady()
+            if mode == .single { refreshRecentVideos() }
+        }
+    }
+    // The tray's files that are still there, with their details, and the ones picked to drag together.
+    var ready: [RecentVideo] = []
+    var readyPicks: Set<URL> = []
+    @ObservationIgnored var readyAnchor: URL?
+    // Set while files are dragged out of the tray, so the window doesn't offer to take them back.
+    var isDraggingReady = false
     // Which saved video the Saved line shows, when there are several. Nil means the newest.
     var shownVideo: URL?
     // Where the session is kept between launches. Tests use a file of their own, or none.
@@ -211,6 +225,8 @@ final class StitchModel {
     // The newest Single Recording export, shown above the recent videos.
     var singleExport: Export?
     var recentVideos: [RecentVideo] = []
+    // Counts refreshes of recentVideos, so one that finishes after a newer one leaves the list alone.
+    @ObservationIgnored var recentRefreshes = 0
     // Single Recording's thumbnails, by file, since its videos aren't clips.
     var videoThumbnails: [URL: NSImage] = [:]
 
@@ -456,6 +472,7 @@ final class StitchModel {
             isManuallyOrdered: isManuallyOrdered,
             recordings: sessionRecordings.sorted { $0.path < $1.path },
             outputs: sessionOutputs,
+            ready: readyFiles,
             hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { sessionOutputs.contains($0.key) }.map { ($0.key.path, $0.value) })
         )
         try? saved.save(to: sessionFile)
@@ -499,6 +516,9 @@ final class StitchModel {
         }
         sessionRecordings.formUnion(saved.recordings)
         sessionOutputs = saved.outputs + sessionOutputs.filter { !saved.outputs.contains($0) }
+        // A session kept before the tray had only its videos.
+        let ready = saved.ready ?? saved.outputs
+        readyFiles = ready + readyFiles.filter { !ready.contains($0) }
         for (path, record) in saved.hiddenRecords ?? [:] {
             hiddenRecords[URL(fileURLWithPath: path)] = record
         }
@@ -1153,6 +1173,8 @@ final class StitchModel {
         warning = nil
         sessionRecordings = []
         sessionOutputs = []
+        readyFiles = []
+        readyPicks = []
         hiddenRecords = [:]
         checkedVideos = []
         shownVideo = nil
@@ -1170,18 +1192,40 @@ final class StitchModel {
         return sessionOutputs.filter { !clipURLs.contains($0) && FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    // Every file the session made that's still there, other than any added back in as a clip: its videos and screenshots.
+    var madeFiles: [URL] {
+        let clipURLs = Set(clips.map(\.url))
+        var files: [URL] = []
+        for file in sessionOutputs + readyFiles where !clipURLs.contains(file) && !files.contains(file)
+            && FileManager.default.fileExists(atPath: file.path) {
+            files.append(file)
+        }
+        return files
+    }
+
+    // "the saved video, “Demo.mp4”" or "the 2 videos and 3 screenshots saved in this session", and the word for a button.
+    private static func describe(_ files: [URL]) -> (phrase: String, kind: String) {
+        let shots = files.filter(isImage).count, videos = files.count - shots
+        if files.count == 1 {
+            return shots == 1 ? ("the screenshot, “\(files[0].lastPathComponent)”", "Screenshot")
+                : ("the saved video, “\(files[0].lastPathComponent)”", "Video")
+        }
+        let counts = [(videos, "video"), (shots, "screenshot")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
+        return ("the \(counts.joined(separator: " and ")) saved in this session", videos == 0 ? "Screenshots" : shots == 0 ? "Videos" : "Files")
+    }
+
     // Each choice says what it moves, so "everything" can't be taken to mean the whole folder. Keep Files comes first.
     var clearPrompt: (title: String, message: String, choices: [(label: String, action: ClearAction)]) {
         let count = clips.count
-        let outputs = existingOutputs
+        let made = madeFiles
+        let (phrase, kind) = Self.describe(made)
         guard count > 0 else {
-            let message = outputs.count == 1
-                ? "Keep Files leaves the saved video, “\(outputs[0].lastPathComponent)”, where it is. Move Video to Trash moves it."
-                : "Keep Files leaves the \(outputs.count) videos saved in this session where they are. Move Videos to Trash moves them."
+            let message = made.count == 1 ? "Keep Files leaves \(phrase), where it is. Move \(kind) to Trash moves it."
+                : "Keep Files leaves \(phrase) where they are. Move \(kind) to Trash moves them."
             return ("Clear this session?", message + " You can put back anything moved to the Trash.",
-                    [("Keep Files", .keepFiles), (outputs.count == 1 ? "Move Video to Trash" : "Move Videos to Trash", .moveEverything)])
+                    [("Keep Files", .keepFiles), ("Move \(kind) to Trash", .moveEverything)])
         }
-        let title = isCombined || !outputs.isEmpty ? "Clear this session?"
+        let title = isCombined || !existingOutputs.isEmpty ? "Clear this session?"
             : count == 1 ? "Clear this session without compressing its clip?"
             : "Clear this session without combining its \(count) clips?"
         var message = "Keep Files leaves every file where it is. "
@@ -1193,18 +1237,15 @@ final class StitchModel {
             message += ", including \(added) you added from elsewhere"
         }
         message += "."
-        let theClips = count == 1 ? "the clip" : "the clips"
-        if outputs.count == 1 {
-            message += " Move Everything to Trash moves \(theClips) and the saved video, “\(outputs[0].lastPathComponent)”."
-        } else if outputs.count > 1 {
-            message += " Move Everything to Trash moves \(theClips) and the \(outputs.count) videos saved in this session."
+        if !made.isEmpty {
+            message += " Move Everything to Trash moves \(count == 1 ? "the clip" : "the clips") and \(phrase)."
         }
-        message += (outputs.isEmpty ? "" : " Nothing else is touched.") + " You can put back anything moved to the Trash."
+        message += (made.isEmpty ? "" : " Nothing else is touched.") + " You can put back anything moved to the Trash."
         if clips.contains(where: { clipsInUse.contains($0.url) }) {
             message += " Clips in videos that are still being saved stay where they are."
         }
         var choices: [(label: String, action: ClearAction)] = [("Keep Files", .keepFiles), ("Move Clips to Trash", .moveClips)]
-        if !outputs.isEmpty {
+        if !made.isEmpty {
             choices.append(("Move Everything to Trash", .moveEverything))
         }
         return (title, message, choices)
@@ -1212,7 +1253,7 @@ final class StitchModel {
 
     // Ends the session, asking what to do with its files.
     func clearSession() {
-        guard !clips.isEmpty || !existingOutputs.isEmpty else {
+        guard !clips.isEmpty || !madeFiles.isEmpty else {
             clearSession(.keepFiles)
             return
         }
@@ -1237,12 +1278,12 @@ final class StitchModel {
         }
     }
 
-    // Only files the session knows about are moved: its clips and the videos combined from them.
+    // Only files the session knows about are moved: its clips, the videos combined from them, and its screenshots.
     func clearSession(_ action: ClearAction) {
         let all = switch action {
         case .keepFiles: [URL]()
         case .moveClips: clips.map(\.url)
-        case .moveEverything: clips.map(\.url) + existingOutputs
+        case .moveEverything: clips.map(\.url) + madeFiles
         }
         let inUse = clipsInUse
         let files = all.filter { !inUse.contains($0) }
@@ -1585,6 +1626,7 @@ final class StitchModel {
                 // Saving over an earlier video makes it the newest again.
                 sessionOutputs.removeAll { $0 == output }
                 sessionOutputs.append(output)
+                addReady(output)
                 hiddenRecords[output] = export.record
                 checkedVideos.remove(output)
                 shownVideo = nil

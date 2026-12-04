@@ -50,8 +50,9 @@ import Testing
         #expect(savedOutput?.lastPathComponent == "Screen Stitch take.mp4")
         #expect(FileManager.default.fileExists(atPath: folder.file("Screen Stitch take.mp4").path))
         #expect(!FileManager.default.fileExists(atPath: recording.path))
-        // It skips the Stitch Clips session.
+        // It skips the Stitch Clips session, but waits in the tray.
         #expect(model.items.isEmpty && model.sessionOutputs.isEmpty && model.state == .idle)
+        #expect(model.readyFiles == [folder.file("Screen Stitch take.mp4").standardizedFileURL])
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
@@ -123,8 +124,10 @@ import Testing
         await settle { savedOutput != nil }
         let output = try #require(savedOutput)
         model.moveToTrash = { try FileManager.default.removeItem(at: $0); return nil }
+        #expect(model.readyFiles == [output.standardizedFileURL])
         model.trashRecent(output)
         #expect(model.singleExport == nil)
+        #expect(model.readyFiles.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 

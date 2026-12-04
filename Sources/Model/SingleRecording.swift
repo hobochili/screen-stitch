@@ -1,7 +1,7 @@
 import AVFoundation
 import AppKit
 
-// A video or saved screenshot in the recordings folder, listed under Single Recording's recent ones.
+// A saved video or screenshot, in the tray or among Single Recording's earlier ones.
 struct RecentVideo: Identifiable, Equatable {
     let url: URL
     let date: Date
@@ -64,6 +64,9 @@ extension StitchModel {
                 log("Couldn't delete the recording “\(recording.lastPathComponent)”: \(error.localizedDescription)")
             }
         }
+        if export.session == sessionNumber {
+            addReady(export.output)
+        }
         NSApp?.requestUserAttention(.informationalRequest)
         Task {
             videoThumbnails[export.output] = await Self.thumbnail(of: export.output, duration: export.duration)
@@ -72,7 +75,7 @@ extension StitchModel {
     }
 
     // Moves a recent video or screenshot, or the saved card's video, to the Trash, where it can be put back. Its row
-    // goes at once, and the card goes if it showed the file.
+    // or tile goes at once, and the card goes if it showed the file.
     func trashRecent(_ url: URL) {
         let url = url.standardizedFileURL
         do {
@@ -83,6 +86,7 @@ extension StitchModel {
             return
         }
         recentVideos.removeAll { $0.url == url }
+        removeReady([url])
         videoThumbnails[url] = nil
         if singleExport?.output.standardizedFileURL == url {
             singleExport = nil
@@ -97,13 +101,16 @@ extension StitchModel {
         review.step(1)
     }
 
-    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved and the
-    // one shown above the list.
+    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved, the one
+    // shown above the list, and the tray's.
     func refreshRecentVideos() {
         let folder = recordingsFolder, screenshots = screenshotsFolder
-        let skipped = Set(exports.filter { $0.isActive || $0 === singleExport }.map(\.output.standardizedFileURL))
+        let skipped = Set(exports.filter { $0.isActive || $0 === singleExport }.map(\.output.standardizedFileURL) + readyFiles)
+        recentRefreshes += 1
+        let refresh = recentRefreshes
         Task {
             let found = await Task.detached { Self.videos(in: folder, screenshots: screenshots) }.value
+            guard refresh == recentRefreshes else { return }
             let videos = found.filter { !skipped.contains($0.url) }.prefix(Self.recentVideoLimit)
             let known = Dictionary(recentVideos.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
             recentVideos = videos.map { video in
@@ -114,21 +121,26 @@ extension StitchModel {
                 }
                 return video
             }
-            for video in recentVideos where video.isScreenshot && (video.pixels == nil || videoThumbnails[video.url] == nil) {
-                let (thumbnail, pixels) = await Task.detached { Self.screenshotThumbnail(of: video.url) }.value
-                if let index = recentVideos.firstIndex(where: { $0.url == video.url }) {
-                    recentVideos[index].pixels = pixels
-                }
-                videoThumbnails[video.url] = thumbnail
+            await loadDetails(of: recentVideos, into: \.recentVideos)
+        }
+    }
+
+    // Fills in each file's thumbnail, and its size in pixels or its length, where they're missing.
+    func loadDetails(of files: [RecentVideo], into list: ReferenceWritableKeyPath<StitchModel, [RecentVideo]>) async {
+        for file in files where file.isScreenshot && (file.pixels == nil || videoThumbnails[file.url] == nil) {
+            let (thumbnail, pixels) = await Task.detached { Self.screenshotThumbnail(of: file.url) }.value
+            if let index = self[keyPath: list].firstIndex(where: { $0.url == file.url }) {
+                self[keyPath: list][index].pixels = pixels
             }
-            for video in recentVideos where !video.isScreenshot && (video.duration == nil || videoThumbnails[video.url] == nil) {
-                let duration = try? await AVURLAsset(url: video.url).load(.duration).seconds
-                if let index = recentVideos.firstIndex(where: { $0.url == video.url }) {
-                    recentVideos[index].duration = duration
-                }
-                if videoThumbnails[video.url] == nil {
-                    videoThumbnails[video.url] = await Self.thumbnail(of: video.url, duration: duration ?? 0)
-                }
+            videoThumbnails[file.url] = thumbnail
+        }
+        for file in files where !file.isScreenshot && (file.duration == nil || videoThumbnails[file.url] == nil) {
+            let duration = try? await AVURLAsset(url: file.url).load(.duration).seconds
+            if let index = self[keyPath: list].firstIndex(where: { $0.url == file.url }) {
+                self[keyPath: list][index].duration = duration
+            }
+            if videoThumbnails[file.url] == nil {
+                videoThumbnails[file.url] = await Self.thumbnail(of: file.url, duration: duration ?? 0)
             }
         }
     }

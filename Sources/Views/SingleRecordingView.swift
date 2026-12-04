@@ -17,7 +17,8 @@ struct ModePicker: View {
     }
 }
 
-// Each recording is compressed as soon as it stops: the newest one on a card, then the recordings folder's videos.
+// Each recording is compressed as soon as it stops: the newest one on a card, then earlier videos and screenshots, and
+// the session's in the tray.
 struct SingleRecordingView: View {
     @Environment(StitchModel.self) private var model
 
@@ -47,9 +48,15 @@ struct SingleRecordingView: View {
             .padding(.horizontal, 28)
             .padding(.top, 18)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            if !model.ready.isEmpty {
+                Divider()
+                ReadyTray(clears: true)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             Divider()
             SingleBottomBar()
         }
+        .animation(.snappy, value: model.ready.isEmpty)
         .onAppear { model.refreshRecentVideos() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshRecentVideos()
@@ -294,14 +301,14 @@ struct SingleVideoCard: View {
     }
 }
 
-// The newest videos and screenshots, to share again.
+// Videos and screenshots from before this session, newest first, to share again.
 struct RecentVideosList: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Recent Videos & Screenshots")
+                Text("Earlier Videos & Screenshots")
                     .font(.headline)
                 Spacer()
                 HStack(spacing: 0) {
@@ -329,7 +336,8 @@ struct RecentVideosList: View {
             .padding(.bottom, 6)
             Divider()
             if model.recentVideos.isEmpty {
-                Text("Videos you record and screenshots you copy or save show up here.")
+                Text(model.ready.isEmpty ? "Videos you record and screenshots you copy or save show up here."
+                    : "Once you clear the session, its videos and screenshots move here.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 24)

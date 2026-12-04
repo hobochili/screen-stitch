@@ -85,6 +85,9 @@ struct RecordAnotherBar: View {
             }
             LastTargetLine()
             Spacer(minLength: 0)
+            TakeScreenshotButton()
+                .controlSize(.large)
+                .fixedSize()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

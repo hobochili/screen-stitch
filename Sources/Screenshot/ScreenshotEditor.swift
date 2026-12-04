@@ -154,14 +154,14 @@ struct ScreenshotEditor: View {
                 Button(shot.isSaved ? "Saved" : "Save") { save() }
                     .keyboardShortcut("s")
                     .disabled(shot.isSearching || shot.isSaved)
-                    .help(shot.original == nil ? "Save it as a PNG in \(displayPath(model.screenshotsFolder))"
-                        : "Save a redacted copy as a PNG in \(displayPath(model.screenshotsFolder)). The original isn't changed.")
+                    .help(shot.original == nil ? "Save it as a PNG in \(displayPath(model.screenshotsFolder)), ready to attach"
+                        : "Save a redacted copy as a PNG in \(displayPath(model.screenshotsFolder)), ready to attach. The original isn't changed.")
                 Button("Copy") { copy() }
                     // While there's text in the field, ⌘C copies that text instead.
                     .keyboardShortcut(typing && !draft.isEmpty ? nil : KeyboardShortcut("c"))
                     .buttonStyle(.borderedProminent)
                     .disabled(shot.isSearching)
-                    .help("Copy it to the clipboard, save it in \(displayPath(model.screenshotsFolder)) and close")
+                    .help("Copy it to the clipboard and close. It's saved in \(displayPath(model.screenshotsFolder)), ready to attach.")
             }
             status
                 .font(.callout)
@@ -205,8 +205,8 @@ struct ScreenshotEditor: View {
 
     private func save() {
         do {
-            try shot.save(in: model.screenshotsFolder)
-            filesChanged()
+            try model.save(shot)
+            saveFailure = nil
         } catch {
             saveFailure = "Couldn't save it in \(displayPath(model.screenshotsFolder)): \(error.localizedDescription)"
         }
@@ -214,8 +214,7 @@ struct ScreenshotEditor: View {
 
     private func copy() {
         do {
-            if try shot.copy(savingIn: model.screenshotsFolder) {
-                filesChanged()
+            if try model.copy(shot) {
                 close()
             }
         } catch {
@@ -226,18 +225,10 @@ struct ScreenshotEditor: View {
     private func delete() {
         let name = shot.savedFile?.lastPathComponent ?? ""
         do {
-            try shot.delete(using: model.moveToTrash)
-            filesChanged()
+            try model.delete(shot)
             close()
         } catch {
             saveFailure = "Couldn't move “\(name)” to the Trash: \(error.localizedDescription)"
-        }
-    }
-
-    private func filesChanged() {
-        saveFailure = nil
-        if model.mode == .single {
-            model.refreshRecentVideos()
         }
     }
 }

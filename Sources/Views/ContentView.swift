@@ -31,7 +31,13 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             let shows = model.mode == .stitch && model.hasBottomBar
+            let tray = model.mode == .stitch && !model.ready.isEmpty
             VStack(spacing: 0) {
+                if tray {
+                    Divider()
+                    ReadyTray(clears: model.clips.isEmpty)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 if shows {
                     Divider()
                     BottomBar()
@@ -43,6 +49,7 @@ struct ContentView: View {
             }
             .background(.background)
             .animation(.snappy, value: shows)
+            .animation(.snappy, value: tray)
         }
         .frame(minWidth: 720, minHeight: 560)
         .overlay {
@@ -101,7 +108,7 @@ struct ContentView: View {
         .dropDestination(for: URL.self) { urls, _ in
             model.drop(urls)
         } isTargeted: { targeted in
-            model.isDropTargeted = targeted
+            model.isDropTargeted = targeted && !model.isDraggingReady
         }
         // Apart from the mode switch and Exports, the toolbar waits until there's a clip. Before then, the start screen and
         // the File menu offer the same things.

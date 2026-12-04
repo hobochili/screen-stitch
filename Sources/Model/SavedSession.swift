@@ -12,6 +12,8 @@ struct SavedSession: Codable, Equatable {
     var isManuallyOrdered: Bool
     var recordings: [URL]
     var outputs: [URL]
+    // The tray's files: the videos and screenshots the session saved.
+    var ready: [URL]? = nil
     // What each saved video hid, by its path.
     var hiddenRecords: [String: HiddenRecord]? = nil
 

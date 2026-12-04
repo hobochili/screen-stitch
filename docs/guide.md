@@ -3,16 +3,19 @@
 [Recording](#recording) · [Shortcuts](#shortcuts) · [Adding clips](#adding-clips-you-already-have) ·
 [Arranging clips](#arranging-clips) · [Removing clips](#removing-clips) · [Title cards](#title-cards) ·
 [Redacting text](#redacting-text) · [Combining](#combining) · [Starting over](#starting-over) ·
-[Single Recording](#single-recording) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
+[Single Recording](#single-recording) · [Screenshots](#screenshots) · [Ready to Attach](#ready-to-attach) ·
+[Troubleshooting](#troubleshooting)
 
-A **session** is the clips in the list plus the video you save from them. Record or add clips, put them in order, then
-combine them. When you're done, click **Clear Session** to start the next one. Screen Stitch keeps your session between
+A **session** is the clips in the list plus the videos and screenshots you save. Record or add clips, put them in order,
+then combine them. Everything you save waits in [**Ready to Attach**](#ready-to-attach), to drag into a form or a
+message. When you're done, click **Clear Session** to start the next one. Screen Stitch keeps your session between
 launches (see [Starting over](#starting-over)).
 
 Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…**, [**Take
 Screenshot** and **Redact Image…**](#screenshots) below it. After
 that, it shows the list of clips. **Title Cards**, **Sort by Date** and **Clear Session** are in the header above the
-list, and **Record Another** is just below it. The bottom bar, below that, is where you choose the resolution and
+list, and **Record Another** is just below it, with **Take Screenshot** on the right. **Ready to Attach** comes next,
+once you've saved something. The bottom bar, below that, is where you choose the resolution and
 quality and combine the clips. Its status line shows one message at a time: an error
 first, then a note about what you just did, then the video being saved, then the folder being watched, and otherwise a
 summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
@@ -255,22 +258,22 @@ saved video you delete or move in the Finder drops off the line.
 ## Starting over
 
 Your session is saved as you go, so closing the window or quitting doesn't lose it. The next time you open Screen
-Stitch, the clips, the text to redact, the title cards and the order are back. A clip that was moved or deleted, or can't
+Stitch, the clips, the text to redact, the title cards, the order and **Ready to Attach** are back. A clip that was moved or deleted, or can't
 be read any more, is left out, and a warning names it. The **Saved** line for your videos comes back too, but the full
 card doesn't.
 
-Click **Clear Session** (⌘N) to empty the list and begin a new session. It's in the list header, or on the saved-video
-card while that shows. Screen Stitch asks what to do with the files first:
+Click **Clear Session** (⌘N) to empty the list and begin a new session. It's in the list header, or in **Ready to
+Attach** while the list is empty. Screen Stitch asks what to do with the files first:
 
 | Choice | What happens |
 | :--- | :--- |
 | **Keep Files** (the default) | Every file stays where it is. |
 | **Move Clips to Trash** | Every clip in the list goes to the Trash, including ones you added from elsewhere. The dialog says how many of those there are. |
-| **Move Everything to Trash** | The clips go to the Trash, along with any video you saved in this session that's still where you saved it. It's only offered when there is one. |
+| **Move Everything to Trash** | The clips go to the Trash, along with the videos and screenshots you saved in this session that are still where you saved them. It's only offered when there are some. |
 | **Cancel** | Nothing changes. |
 
-If the list is empty but you saved videos in this session, the choices are **Keep Files** and **Move Video to Trash**
-(**Move Videos to Trash** for several). Nothing else is touched, and you can put anything back from the Trash.
+If the list is empty but you saved videos or screenshots in this session, the choices are **Keep Files** and one that
+moves them, such as **Move Video to Trash** or **Move Files to Trash**. Nothing else is touched, and you can put anything back from the Trash.
 
 Clips that a video still being saved uses stay where they are, whatever you choose, and the bottom bar says how many.
 That video keeps saving after the session is cleared.
@@ -291,9 +294,12 @@ its picture into Slack, Mail or Messages. You can record again while one compres
 
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**.
-- **Recent Videos & Screenshots** lists the newest MP4s in the recordings folder and PNGs in the screenshots folder, with
-  buttons to share them, show them in the Finder or move them to the Trash, and the same in each row's right-click menu.
-  Click a picture to open it, or drag it into another app. You can put back anything moved to the Trash from the Finder.
+- Each saved MP4 also waits in [**Ready to Attach**](#ready-to-attach), with the session's screenshots. **Clear
+  Session** is there too.
+- **Earlier Videos & Screenshots** lists the newest MP4s in the recordings folder and PNGs in the screenshots folder,
+  other than the ones in **Ready to Attach**, with buttons to share them, show them in the Finder or move them to the
+  Trash, and the same in each row's right-click menu. Click a picture to open it, or drag it into another app. You can
+  put back anything moved to the Trash from the Finder.
 - **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
   compressing fails or you cancel it, the recording stays in the recordings folder.
 - The resolution and quality menu, **Record Microphone** and the footer work as they do in Stitch Clips. Each recording
@@ -312,8 +318,9 @@ something else, click a word. Click the word next to it and the box grows to cov
 Pointing at a word outlines what a click would cover. You can also drag over anything, or type text and click **Redact**
 to cover every place it appears. Click a box to take it off.
 
-- **Copy** puts it on the clipboard, saves it in the screenshots folder, and closes the editor.
-- **Save** only saves it. Saving again after a change saves over the same file.
+- **Copy** puts it on the clipboard, saves it in the screenshots folder and in **Ready to Attach**, and closes the
+  editor.
+- **Save** saves it there without closing. Saving again after a change saves over the same file.
 - **Delete** closes it without keeping anything, and moves the saved file to the Trash if you saved it.
 - Closing the window keeps only what you saved.
 
@@ -324,6 +331,20 @@ Settings.
 To redact an image you already have, click **Redact Image…** (or choose it in the File menu) or drop the image on the
 window. It opens in the same editor. The original isn't changed: saving makes a copy named after it (`Receipt
 redacted.png`) in the screenshots folder.
+
+## Ready to Attach
+
+Every video and screenshot you save in a session waits in **Ready to Attach**, above the bottom bar, oldest first, in
+both modes. It's there to drag into a web form, an email or a message.
+
+- Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
+  or ⇧-click to pick more, then drag any picked file to take them all.
+- Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**.
+  **Copy** copies a lone screenshot as a picture too, for pages that take a paste.
+- **Show in Finder** shows them all, or just the picked ones.
+
+Dragging copies the file, so it stays where it is and in the list. A file you move or delete in the Finder drops off.
+**Clear Session** empties the list and can move its files to the Trash (see [Starting over](#starting-over)).
 
 ## Troubleshooting
 
