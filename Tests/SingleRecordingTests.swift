@@ -86,6 +86,48 @@ import Testing
         #expect(model.recentVideos.first?.duration.map { abs($0 - 1) < 0.1 } == true)
     }
 
+    // Any file in the list, a video or a screenshot, goes to the Trash and leaves the list straight away.
+    @Test func trashingARecentFileTakesItOutOfTheList() throws {
+        let screenshots = try TemporaryFolder()
+        let video = folder.file("take.mp4"), screenshot = screenshots.file("shot.png")
+        try Data().write(to: video)
+        try Data().write(to: screenshot)
+        model.recentVideos = StitchModel.videos(in: folder.url, screenshots: screenshots.url)
+        var trashed: [URL] = []
+        model.moveToTrash = { url in
+            trashed.append(url)
+            try FileManager.default.removeItem(at: url)
+            return nil
+        }
+        model.trashRecent(screenshot)
+        #expect(trashed == [screenshot.standardizedFileURL])
+        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
+        model.trashRecent(video)
+        #expect(model.recentVideos.isEmpty)
+        #expect(model.warning == nil)
+    }
+
+    @Test func aFileThatCantBeTrashedStays() throws {
+        let video = folder.file("take.mp4")
+        try Data().write(to: video)
+        model.recentVideos = StitchModel.videos(in: folder.url, screenshots: folder.url)
+        model.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
+        model.trashRecent(video)
+        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
+        #expect(model.warning?.hasPrefix("Couldn't move “take.mp4” to the Trash") == true)
+    }
+
+    @Test(.enabled(if: tools != nil, "needs FFmpeg"))
+    func trashingTheSavedVideoClearsItsCard() async throws {
+        _ = try await record("take.mov")
+        await settle { savedOutput != nil }
+        let output = try #require(savedOutput)
+        model.moveToTrash = { try FileManager.default.removeItem(at: $0); return nil }
+        model.trashRecent(output)
+        #expect(model.singleExport == nil)
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+    }
+
     @Test func aTakenNameIsNumbered() throws {
         try Data().write(to: folder.file("take.mp4"))
         try Data().write(to: folder.file("take 2.mp4"))

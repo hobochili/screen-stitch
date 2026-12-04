@@ -195,6 +195,10 @@ struct SingleVideoCard: View {
                         if export.record?.texts.isEmpty == false {
                             Button("Check Redactions…") { model.checkHiddenText(in: export) }
                         }
+                        Button { model.trashRecent(export.output) } label: {
+                            Image(systemName: "trash")
+                        }
+                        .help("Move to Trash")
                     }
                     .padding(.top, 8)
                     Text(verbatim: "Drag the picture into Slack, Mail or Messages. "
@@ -385,9 +389,22 @@ struct RecentVideoRow: View {
             }
             .buttonStyle(.borderless)
             .help("Show in Finder")
+            Button { model.trashRecent(video.url) } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .help("Move to Trash")
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 4)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Open") { NSWorkspace.shared.open(video.url) }
+            ShareLink("Share…", item: video.url)
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([video.url]) }
+            Divider()
+            Button("Move to Trash") { model.trashRecent(video.url) }
+        }
     }
 
     // "0:14 · 0.7 MB" for a video, "Screenshot · 2880×1800 · 0.3 MB" for a screenshot.

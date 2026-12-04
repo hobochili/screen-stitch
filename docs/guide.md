@@ -286,13 +286,14 @@ above.
 
 In Single Recording, each recording is compressed as soon as you click **Stop**, with no save dialog. The MP4 goes
 in the recordings folder, named after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). A card shows its
-progress, with **Cancel**, then the saved video with **Share…**, **Show in Finder** and **Open**. Drag its picture
-into Slack, Mail or Messages. You can record again while one compresses. Recordings wait their turn.
+progress, with **Cancel**, then the saved video with **Share…**, **Show in Finder**, **Open** and a trash button. Drag
+its picture into Slack, Mail or Messages. You can record again while one compresses. Recordings wait their turn.
 
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**.
 - **Recent Videos & Screenshots** lists the newest MP4s in the recordings folder and PNGs in the screenshots folder, with
-  buttons to share them or show them in the Finder. Click a picture to open it, or drag it into another app.
+  buttons to share them, show them in the Finder or move them to the Trash, and the same in each row's right-click menu.
+  Click a picture to open it, or drag it into another app. You can put back anything moved to the Trash from the Finder.
 - **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
   compressing fails or you cancel it, the recording stays in the recordings folder.
 - The resolution and quality menu, **Record Microphone** and the footer work as they do in Stitch Clips. Each recording
