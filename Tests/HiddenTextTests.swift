@@ -978,8 +978,9 @@ private func readText(_ url: URL) throws -> [String] {
     }
 }
 
-// Stand-in workers, as shell scripts that write frames the way a real worker does.
-@Suite struct WorkerTests {
+// Stand-in workers, as shell scripts that write frames the way a real worker does. One test at a time, since the chatty
+// test's dozens of workers would hold up a stand-in that has only a moment to answer.
+@Suite(.serialized) struct WorkerTests {
     private let frame = #"{"time":1,"found":[{"text":"9611","box":[[0.1,0.2],[0.3,0.04]]}],"careful":false}"#
 
     private func worker(_ script: String, in folder: TemporaryFolder) throws -> URL {
@@ -1003,7 +1004,8 @@ private func readText(_ url: URL) throws -> [String] {
             echo '\(frame)'
             """, in: folder)
         let start = Date()
-        let frames = try await read(with: worker, stallLimit: 0.6)
+        // Long enough for the second run to start and answer on a busy machine.
+        let frames = try await read(with: worker, stallLimit: 2)
         #expect(frames.map(\.time) == [1])
         // Well short of the minute the stuck worker sleeps, with room for a test run that loads the machine.
         #expect(Date().timeIntervalSince(start) < 30)
