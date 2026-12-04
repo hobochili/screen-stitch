@@ -190,6 +190,22 @@ private let receipt = textImage(width: 1200, height: 300, scale: 2, lines: [
         #expect(try again.save(in: folder.url)?.lastPathComponent == "Receipt redacted 2.png")
     }
 
+    @Test func deletingMovesOnlyTheSavedCopyToTheTrash() throws {
+        let originals = try TemporaryFolder(), folder = try TemporaryFolder()
+        let original = originals.file("Receipt.png")
+        try #require(Screenshot.png(receipt, scale: 2)).write(to: original)
+        let shot = Screenshot(image: receipt, scale: 2, original: original)
+        var trashed: [URL] = []
+        // Nothing saved yet, so nothing goes.
+        try shot.delete { trashed.append($0); return nil }
+        #expect(trashed.isEmpty)
+        let file = try #require(try shot.save(in: folder.url))
+        try shot.delete { trashed.append($0); return nil }
+        #expect(trashed == [file])
+        #expect(shot.savedFile == nil && !shot.isSaved)
+        #expect(FileManager.default.fileExists(atPath: original.path))
+    }
+
     @Test func theFrontmostWindowUnderThePointerIsTaken() {
         let back = AreaSelector.WindowSpot(id: 1, frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let front = AreaSelector.WindowSpot(id: 2, frame: CGRect(x: 100, y: 100, width: 200, height: 200))

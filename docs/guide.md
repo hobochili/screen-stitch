@@ -311,7 +311,8 @@ something else, drag over it, or type the text and click **Redact**. Click a box
 
 - **Copy** puts it on the clipboard, saves it in the screenshots folder, and closes the editor.
 - **Save** only saves it. Saving again after a change saves over the same file.
-- Closing the editor without either keeps nothing.
+- **Delete** closes it without keeping anything, and moves the saved file to the Trash if you saved it.
+- Closing the window keeps only what you saved.
 
 The boxes are burned into what's copied and saved, so no one can remove them. Screenshots are named for when they were
 taken (`Screenshot 2026-12-04 at 9.24.56 AM.png`) and save to Pictures › Screen Stitch. Choose another folder in

@@ -1,10 +1,12 @@
 import SwiftUI
 
 // A screenshot and its boxes. Drag over anything to cover it, type text to find and cover it, and click a box to take
-// it off. Copy puts it on the clipboard and in the screenshots folder, then closes. Save only saves it.
+// it off. Copy puts it on the clipboard and in the screenshots folder, then closes. Save only saves it. Delete closes
+// without keeping anything.
 struct ScreenshotEditor: View {
     static let margin: CGFloat = 16
-    static let controlsHeight: CGFloat = 76
+    // The controls' height with one line of status, for sizing the window.
+    static let controlsHeight: CGFloat = 80
 
     @Environment(StitchModel.self) private var model
     let shot: Screenshot
@@ -27,7 +29,6 @@ struct ScreenshotEditor: View {
             .background(Color(nsColor: .underPageBackgroundColor))
             Divider()
             controls
-                .frame(height: Self.controlsHeight)
         }
     }
 
@@ -105,7 +106,7 @@ struct ScreenshotEditor: View {
     private var controls: some View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let canRedact = text.count >= 2 && !shot.isSearching
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 TextField("Text to redact", text: $draft)
                     .textFieldStyle(.roundedBorder)
@@ -118,6 +119,9 @@ struct ScreenshotEditor: View {
                 if let file = shot.savedFile, shot.isSaved {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                 }
+                Button("Delete", role: .destructive) { delete() }
+                    .disabled(shot.isSearching)
+                    .help(shot.savedFile == nil ? "Close without keeping it" : "Move the saved file to the Trash and close")
                 Button(shot.isSaved ? "Saved" : "Save") { save() }
                     .keyboardShortcut("s")
                     .disabled(shot.isSearching || shot.isSaved)
@@ -135,8 +139,8 @@ struct ScreenshotEditor: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, Self.margin)
-        .padding(.top, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var status: some View {
@@ -172,7 +176,7 @@ struct ScreenshotEditor: View {
     private func save() {
         do {
             try shot.save(in: model.screenshotsFolder)
-            saved()
+            filesChanged()
         } catch {
             saveFailure = "Couldn't save it in \(displayPath(model.screenshotsFolder)): \(error.localizedDescription)"
         }
@@ -181,7 +185,7 @@ struct ScreenshotEditor: View {
     private func copy() {
         do {
             if try shot.copy(savingIn: model.screenshotsFolder) {
-                saved()
+                filesChanged()
                 close()
             }
         } catch {
@@ -189,7 +193,18 @@ struct ScreenshotEditor: View {
         }
     }
 
-    private func saved() {
+    private func delete() {
+        let name = shot.savedFile?.lastPathComponent ?? ""
+        do {
+            try shot.delete(using: model.moveToTrash)
+            filesChanged()
+            close()
+        } catch {
+            saveFailure = "Couldn't move “\(name)” to the Trash: \(error.localizedDescription)"
+        }
+    }
+
+    private func filesChanged() {
         saveFailure = nil
         if model.mode == .single {
             model.refreshRecentVideos()

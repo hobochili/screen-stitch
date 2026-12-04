@@ -132,6 +132,15 @@ final class Screenshot {
         return file
     }
 
+    // Moves the saved file, if there is one, to the Trash. An opened image's original is never the saved file, so it stays.
+    func delete(using moveToTrash: (URL) throws -> URL?) throws {
+        if let savedFile, FileManager.default.fileExists(atPath: savedFile.path) {
+            _ = try moveToTrash(savedFile)
+        }
+        savedFile = nil
+        savedBoxes = nil
+    }
+
     // Each place the texts are found, padded as a video's boxes are, in the image's pixels.
     nonisolated static func find(_ texts: [String], in image: CGImage) throws -> [(text: String, rect: CGRect)] {
         let width = image.width, height = image.height
