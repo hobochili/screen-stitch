@@ -135,7 +135,7 @@ import Testing
         #expect(model.targets(for: ids[2]) == [ids[2]])
     }
 
-    @Test func savedLineReplacesTheCardOnceTheListChanges() throws {
+    @Test func theBarTellsOfASavedVideoUntilTheListChangesOrWhileItMissesText() throws {
         try addClips(["1.mov", "2.mov"])
         let first = folder.file("first.mp4")
         let second = folder.file("second.mp4")
@@ -143,31 +143,33 @@ import Testing
         try Data().write(to: second)
         model.sessionOutputs = [first, second]
         model.state = .done(output: second, outputBytes: 1, inputBytes: 2)
-        #expect(!model.showsSavedLine)
+        #expect(model.newsVideo == second && model.barStatus == .saved)
         model.remove([model.clips[0].id])
-        #expect(model.showsSavedLine)
+        model.notice = nil
+        #expect(model.newsVideo == nil && model.barStatus == .summary)
         #expect(model.savedVideos == [second, first])
-        #expect(model.shownSavedVideo == second)
-        model.shownVideo = first
-        #expect(model.shownSavedVideo == first)
-        // A video deleted in the Finder drops out.
-        try FileManager.default.removeItem(at: first)
-        #expect(model.shownSavedVideo == second)
+        // Text checked since the newest video was saved brings it back, until that video is gone.
+        model.redactsText = true
+        model.hiddenText = [HiddenTextEntry(text: "4242")]
+        #expect(model.newsVideo == second && model.barStatus == .saved)
+        #expect(model.staleNote(for: second)?.short == "“4242” isn't redacted in the saved video.")
         try FileManager.default.removeItem(at: second)
-        #expect(!model.showsSavedLine)
+        #expect(model.newsVideo == first)
+        try FileManager.default.removeItem(at: first)
+        #expect(model.newsVideo == nil)
     }
 
     @Test func clearingWithOnlySavedVideosOffersToTrashThem() throws {
         let video = folder.file("Demo combined.mp4")
         try Data().write(to: video)
         model.sessionOutputs = [video]
-        #expect(model.showsSavedLine)
+        #expect(model.savedVideos == [video])
         let prompt = model.clearPrompt
         #expect(prompt.choices.map(\.label) == ["Keep Files", "Move Video to Trash"])
         #expect(prompt.message.contains("“Demo combined.mp4”"))
         model.clearSession(.moveEverything)
         #expect(!FileManager.default.fileExists(atPath: video.path))
-        #expect(!model.showsSavedLine)
+        #expect(model.savedVideos.isEmpty)
     }
 
     @Test func theStatusLineShowsTheMostImportantMessage() throws {
@@ -179,6 +181,8 @@ import Testing
         #expect(model.barStatus == .watching)
         let export = Export(output: folder.file("out.mp4"), items: model.items, size: .p1080, quality: .standard, texts: [],
                             joins: false, session: 0)
+        model.state = .done(output: folder.file("earlier.mp4"), outputBytes: 1, inputBytes: 2)
+        #expect(model.barStatus == .saved)
         model.exports = [export]
         #expect(model.barStatus == .saving)
         model.remove([model.clips[0].id])

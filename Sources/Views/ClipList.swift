@@ -7,7 +7,6 @@ struct ClipList: View {
         @Bindable var model = model
         VStack(spacing: 0) {
             ClipListHeader()
-            SavedVideoBanner(insets: EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
             Divider()
             let numbers = Dictionary(uniqueKeysWithValues: model.clips.enumerated().map { ($1.id, $0 + 1) })
             List(selection: $model.selection) {
@@ -37,7 +36,7 @@ struct ClipListHeader: View {
             Text(verbatim: model.clips.count == 1 ? "Session · 1 clip" : "Session · \(model.clips.count) clips")
                 .font(.headline)
                 .fixedSize()
-            if !model.hasDraggedClips {
+            if !model.hasDraggedClips, model.clips.count > 1 {
                 Text("Drag clips to reorder them.")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -51,13 +50,19 @@ struct ClipListHeader: View {
             }
             .fixedSize()
             .help("Add text shown between clips in the combined video")
-            Button("Sort by Date") { model.sortByDate() }
-                .fixedSize()
-                .disabled(model.isDateOrdered || model.clips.count < 2)
-                .help("Put the clips back in the order they were recorded")
-            Button("Clear Session") { model.clearSession() }
-                .fixedSize()
-                .help("Start a new session. You can choose to move its files to the Trash.")
+            // What a session needs now and then. The File menu has both too.
+            Menu {
+                Button("Sort by Date") { model.sortByDate() }
+                    .disabled(model.isDateOrdered || model.clips.count < 2)
+                Divider()
+                Button("Clear Session") { model.clearSession() }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Sort by Date or Clear Session")
+            .accessibilityLabel("More")
         }
         .controlSize(.small)
         .padding(.horizontal, 16)

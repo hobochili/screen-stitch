@@ -87,6 +87,8 @@ struct StatusLine: View {
             }
         case .saving:
             ExportsLine()
+        case .saved:
+            SavedVideoLine()
         case .watching:
             if let folder = model.watchFolder {
                 HStack(spacing: 6) {
@@ -219,171 +221,58 @@ struct CombineButton: View {
     }
 }
 
-// Every video saved this session, once the full card has gone: the newest, or the one picked from the menu when there
-// are several. The name can be dragged out, like the card's thumbnail.
-struct SavedVideosLine: View {
+// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Its file is in Ready
+// to Attach, so the bar only offers Check Redactions….
+struct SavedVideoLine: View {
     @Environment(StitchModel.self) private var model
 
     var body: some View {
-        if let video = model.shownSavedVideo {
-            let videos = model.savedVideos
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                if videos.count > 1 {
-                    Menu {
-                        ForEach(videos, id: \.self) { url in
-                            Toggle(Self.describe(url), isOn: Binding(get: { url == video }, set: { _ in model.shownVideo = url }))
-                        }
-                    } label: {
-                        Text(verbatim: "\(videos.count) videos saved")
-                            .font(.caption)
-                            .foregroundStyle(Color(nsColor: .linkColor))
+        if let video = model.newsVideo {
+            let redacts = model.hiddenRecord(for: video)?.texts.isEmpty == false
+            HStack(spacing: 8) {
+                if let stale = model.staleNote(for: video) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: stale.full)
+                            .fixedSize()
+                        Text(verbatim: stale.short)
+                            .lineLimit(1)
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .controlSize(.small)
-                    .fixedSize()
-                    .help("Choose which saved video to show")
-                } else {
-                    Text("Saved")
-                }
-                Text(verbatim: Self.describe(video))
+                    .help(stale.full)
+                } else if case let .done(_, outputBytes, inputBytes) = model.state {
+                    let missing = model.missingTexts(for: video)
+                    Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(missing.isEmpty ? .green : .orange)
+                    HStack(spacing: 4) {
+                        Text(verbatim: "Saved \(video.lastPathComponent)")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .onDrag { NSItemProvider(contentsOf: video) ?? NSItemProvider() }
+                        Text(verbatim: missing.isEmpty ? "· \(formatBytes(outputBytes))\(Self.savings(outputBytes, inputBytes))"
+                            : "· \(missing.formatted(.list(type: .and))) \(missing.count == 1 ? "wasn't" : "weren't") found")
+                            .fixedSize()
+                    }
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .onDrag { NSItemProvider(contentsOf: video) ?? NSItemProvider() }
-                    .help(abbreviatedPath(video))
-                Spacer(minLength: 8)
-                Group {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([video]) }
-                    Button("Open") { NSWorkspace.shared.open(video) }
-                    ShareLink(item: video) { Text("Share…") }
-                    if model.hiddenRecord(for: video)?.texts.isEmpty == false {
+                    .help([abbreviatedPath(video), model.hiddenSummary(for: video), model.missingNote(for: video)]
+                        .compactMap { $0 }.joined(separator: "\n"))
+                }
+                if redacts {
+                    // Prominent until it's been done, as the next step.
+                    if model.checkedVideos.contains(video.standardizedFileURL) {
                         Button("Check Redactions…") { model.checkHiddenText(in: video) }
-                    }
-                }
-                .fixedSize()
-            }
-            .font(.caption)
-            .controlSize(.small)
-            if let note = model.staleNote(for: video) {
-                Text(verbatim: note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    // "Demo combined.mp4 · 4.2 MB · 2:14 PM", with the date too if it wasn't saved today.
-    static func describe(_ url: URL) -> String {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        var parts = [url.lastPathComponent]
-        if let size = values?.fileSize {
-            parts.append(formatBytes(Int64(size)))
-        }
-        if let date = values?.contentModificationDate {
-            parts.append(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
-        }
-        return parts.joined(separator: " · ")
-    }
-}
-
-// The video this session saved, pinned at the top: the full card just after Combine, then the Saved line once the list
-// changes.
-struct SavedVideoBanner: View {
-    @Environment(StitchModel.self) private var model
-    let insets: EdgeInsets
-
-    private enum Shown: Hashable {
-        case none, card, line
-    }
-
-    var body: some View {
-        let shown: Shown = if case .done = model.state { .card } else if model.showsSavedLine { .line } else { .none }
-        VStack(spacing: 0) {
-            switch shown {
-            case .none:
-                EmptyView()
-            case .card:
-                SavedVideoCard()
-                    .padding(insets)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            case .line:
-                VStack(alignment: .leading, spacing: 4) {
-                    SavedVideosLine()
-                }
-                .padding(insets)
-                .transition(.opacity)
-            }
-        }
-        .animation(.snappy, value: shown)
-    }
-}
-
-struct SavedVideoCard: View {
-    @Environment(StitchModel.self) private var model
-
-    var body: some View {
-        if case let .done(output, outputBytes, inputBytes) = model.state {
-            HStack(spacing: 14) {
-                Button {
-                    model.previewOutput()
-                } label: {
-                    PreviewThumbnail(image: model.outputThumbnail)
-                }
-                .buttonStyle(.plain)
-                .help("Preview the saved video")
-                .onDrag { NSItemProvider(contentsOf: output) ?? NSItemProvider() }
-                VStack(alignment: .leading, spacing: 8) {
-                    Label {
-                        HStack(spacing: 6) {
-                            Text(verbatim: output.lastPathComponent)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Text(verbatim: "\(formatBytes(outputBytes))\(savings(outputBytes, inputBytes))")
-                                .foregroundStyle(.secondary)
-                                .fixedSize()
-                        }
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    }
-                    if let summary = model.hiddenSummary(for: output) {
-                        Text(verbatim: summary)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let note = model.missingNote(for: output) {
-                        Label(note, systemImage: "exclamationmark.triangle.fill")
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                    }
-                    // Checking hidden text is the next step until it's been done. Sharing isn't held back.
-                    let redacts = model.hiddenRecord(for: output)?.texts.isEmpty == false
-                    let needsCheck = redacts && !model.checkedVideos.contains(output.standardizedFileURL)
-                    HStack(spacing: 8) {
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
-                        Button("Open") { NSWorkspace.shared.open(output) }
-                        ShareLink(item: output) { Text("Share…") }
-                        Spacer(minLength: 16)
-                        if redacts {
-                            if needsCheck {
-                                Button("Check Redactions…") { model.checkHiddenText(in: output) }
-                                    .buttonStyle(.borderedProminent)
-                            } else {
-                                Button("Check Redactions…") { model.checkHiddenText(in: output) }
-                            }
-                        }
+                            .fixedSize()
+                    } else {
+                        Button("Check Redactions…") { model.checkHiddenText(in: video) }
+                            .buttonStyle(.borderedProminent)
+                            .fixedSize()
                     }
                 }
             }
-            .padding(12)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
-    private func savings(_ outputBytes: Int64, _ inputBytes: Int64) -> String {
+    static func savings(_ outputBytes: Int64, _ inputBytes: Int64) -> String {
         guard inputBytes > 0 else { return "" }
         let ratio = Double(outputBytes) / Double(inputBytes)
         let percent = Int((abs(1 - ratio) * 100).rounded())

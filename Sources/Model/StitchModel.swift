@@ -86,8 +86,6 @@ final class StitchModel {
     }
     // The clip open in Draw Redactions.
     var redactingClip: ClipRedaction?
-    // Which saved video the Saved line shows, when there are several. Nil means the newest.
-    var shownVideo: URL?
     // Where the session is kept between launches. Tests use a file of their own, or none.
     @ObservationIgnored var sessionFile = SavedSession.defaultFile
     // The start screen waits while the last session comes back, so it doesn't flash up first.
@@ -103,7 +101,6 @@ final class StitchModel {
     }
     var selection: Set<UUID> = [] {
         didSet {
-            quickLookOutput = nil
             if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
                 QLPreviewPanel.shared().reloadData()
             }
@@ -116,19 +113,7 @@ final class StitchModel {
         didSet { StitchModel.defaults.set(quality.rawValue, forKey: "quality") }
     }
     var state: EncodeState = .idle {
-        didSet {
-            showsErrorDetails = false
-            if case .done = state {
-                return
-            }
-            outputThumbnail = nil
-            if quickLookOutput != nil {
-                quickLookOutput = nil
-                if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
-                    QLPreviewPanel.shared().reloadData()
-                }
-            }
-        }
+        didSet { showsErrorDetails = false }
     }
     var notice: String? {
         didSet {
@@ -196,9 +181,6 @@ final class StitchModel {
     var shortcutClashesWithMacOS = false
     @ObservationIgnored private var shortcutMonitor: Any?
     @ObservationIgnored private let hotKeys = GlobalHotKeys(signature: 0x5353_5448)
-    var outputThumbnail: NSImage?
-    // Set while Quick Look shows the saved video rather than the selected clips.
-    @ObservationIgnored private var quickLookOutput: URL?
     // Once a clip has been dragged, the header stops saying that clips can be dragged.
     var hasDraggedClips = StitchModel.defaults.bool(forKey: "hasDraggedClips") {
         didSet { StitchModel.defaults.set(hasDraggedClips, forKey: "hasDraggedClips") }
@@ -297,7 +279,7 @@ final class StitchModel {
     }
 
     enum BarStatus: Hashable {
-        case recording, failed, warning, notice, saving, watching, summary
+        case recording, failed, warning, notice, saving, saved, watching, summary
     }
 
     // The bottom bar's one status line, most important first. A notice outranks saving because it lasts only a few
@@ -308,6 +290,7 @@ final class StitchModel {
         if warning != nil { return .warning }
         if notice != nil { return .notice }
         if isExporting { return .saving }
+        if newsVideo != nil { return .saved }
         if isWatching { return .watching }
         if clips.isEmpty { return nil }
         return .summary
@@ -319,17 +302,12 @@ final class StitchModel {
         sessionOutputs.reversed().filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    var shownSavedVideo: URL? {
-        let videos = savedVideos
-        return shownVideo.flatMap { videos.contains($0) ? $0 : nil } ?? videos.first
-    }
-
-    // The Saved line takes over from the full card once the list changes, and stays after an error.
-    var showsSavedLine: Bool {
-        switch state {
-        case .idle, .failed: shownSavedVideo != nil
-        case .done: false
+    // The saved video the bar tells of: one just saved, or the newest when it doesn't redact text checked since.
+    var newsVideo: URL? {
+        if case let .done(output, _, _) = state {
+            return output
         }
+        return savedVideos.first.flatMap { textAddedSince($0).isEmpty ? nil : $0 }
     }
     nonisolated static let defaultRecordingsFolder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Movies/Screen Stitch", isDirectory: true)
@@ -847,23 +825,13 @@ final class StitchModel {
     // Clicking a thumbnail opens Quick Look on that clip, the same window Space opens.
     func preview(_ clip: Clip) {
         selection = [clip.id]
-        quickLookOutput = nil
-        showQuickLook()
-    }
-
-    func previewOutput() {
-        guard case let .done(output, _, _) = state else { return }
-        quickLookOutput = output
         showQuickLook()
     }
 
     // Quick Look shows the selected rows in list order, like the Finder: clips as they are, title cards as a picture of
     // the card. Space opens and closes it.
     var quickLookItems: [URL] {
-        if let quickLookOutput {
-            return [quickLookOutput]
-        }
-        return items.filter { selection.contains($0.id) }.compactMap { item in
+        items.filter { selection.contains($0.id) }.compactMap { item in
             switch item {
             case let .clip(clip): clip.url
             case let .card(card): cardPicture(card)
@@ -894,7 +862,6 @@ final class StitchModel {
         if selection.isEmpty {
             selection = [first.id]
         }
-        quickLookOutput = nil
         showQuickLook()
         return true
     }
@@ -1192,7 +1159,6 @@ final class StitchModel {
         drawnBoxes = [:]
         hiddenRecords = [:]
         checkedVideos = []
-        shownVideo = nil
     }
 
     enum ClearAction {
@@ -1658,14 +1624,7 @@ final class StitchModel {
                 addReady(output)
                 hiddenRecords[output] = export.record
                 checkedVideos.remove(output)
-                shownVideo = nil
                 state = .done(output: job.output, outputBytes: bytes, inputBytes: export.clips.reduce(0) { $0 + $1.fileSize })
-                Task {
-                    let image = await Self.thumbnail(of: job.output, duration: job.duration)
-                    if case .done(job.output, _, _) = state {
-                        outputThumbnail = image
-                    }
-                }
             }
             NSApp?.requestUserAttention(.informationalRequest)
             end(export, .done(outputBytes: bytes))

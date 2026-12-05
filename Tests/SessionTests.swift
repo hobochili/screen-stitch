@@ -54,11 +54,9 @@ import Testing
         var trashed: [URL] = []
         model.moveToTrash = { trashed.append($0); return nil }
         model.state = .done(output: URL(fileURLWithPath: "/tmp/out.mp4"), outputBytes: 1, inputBytes: 2)
-        model.outputThumbnail = NSImage(size: CGSize(width: 16, height: 9))
         model.clearSession(.keepFiles)
         #expect(model.clips.isEmpty)
         #expect(model.state == .idle)
-        #expect(model.outputThumbnail == nil)
         #expect(trashed.isEmpty)
     }
 
@@ -143,10 +141,8 @@ import Testing
     @Test func changingTheListDropsTheCombinedResult() {
         let model = session(2)
         model.state = .done(output: URL(fileURLWithPath: "/tmp/out.mp4"), outputBytes: 1, inputBytes: 2)
-        model.outputThumbnail = NSImage(size: CGSize(width: 16, height: 9))
         model.move(from: [0], to: 2)
         #expect(model.state == .idle)
-        #expect(model.outputThumbnail == nil)
     }
 
     @Test func beforeAndAfterGoAroundTheFirstClip() {

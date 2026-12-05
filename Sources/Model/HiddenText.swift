@@ -535,6 +535,16 @@ extension StitchModel {
         review.step(1)
     }
 
+    // What the Edit menu's Check Redactions… opens: the newest saved video that redacts anything, in the mode showing.
+    var newestRedactionCheck: (() -> Void)? {
+        if mode == .single {
+            guard let export = singleExport, case .done = export.status, export.record?.texts.isEmpty == false else { return nil }
+            return { [weak self] in self?.checkHiddenText(in: export) }
+        }
+        guard let video = savedVideos.first(where: { hiddenRecord(for: $0)?.texts.isEmpty == false }) else { return nil }
+        return { [weak self] in self?.checkHiddenText(in: video) }
+    }
+
     func closeHiddenTextReview() {
         hiddenTextReview?.close()
         hiddenTextReview = nil
@@ -565,10 +575,15 @@ extension StitchModel {
         return summary + (count == 1 ? " Check it before you share." : " Check them before you share.")
     }
 
-    // What the saved video's not-found text means, in the warning style under its summary.
+    // Text the saved video was to redact but wasn't found in it.
+    func missingTexts(for video: URL) -> [String] {
+        guard let record = hiddenRecord(for: video) else { return [] }
+        return record.texts.filter { text in !record.places.contains { $0.text == text } }
+    }
+
+    // What the saved video's not-found text means.
     func missingNote(for video: URL) -> String? {
-        guard let record = hiddenRecord(for: video) else { return nil }
-        let missing = record.texts.filter { text in !record.places.contains { $0.text == text } }
+        let missing = missingTexts(for: video)
         guard !missing.isEmpty else { return nil }
         return missing.count == 1 ? "If it's in the video, it isn't covered. Play the video to check before you share."
             : "If they're in the video, they aren't covered. Play the video to check before you share."
@@ -583,13 +598,19 @@ extension StitchModel {
     }
 
     // Text checked since the video was made, which it doesn't hide.
-    func staleNote(for video: URL) -> String? {
+    func textAddedSince(_ video: URL) -> [String] {
         let hidden = Set(hiddenRecord(for: video)?.texts ?? [])
-        let added = activeHiddenText.filter { !hidden.contains($0) }
+        return activeHiddenText.filter { !hidden.contains($0) }
+    }
+
+    // What the bar says of that text, in full and cut short to fit beside Combine. The names go first, so a narrow
+    // window cuts the rest.
+    func staleNote(for video: URL) -> (full: String, short: String)? {
+        let added = textAddedSince(video)
         guard !added.isEmpty else { return nil }
         let names = added.map { "“\($0)”" }.formatted(.list(type: .and))
-        return added.count == 1 ? "This video doesn't redact \(names). Combine again to redact it."
-            : "This video doesn't redact \(names). Combine again to redact them."
+        let short = added.count == 1 ? "\(names) isn't redacted in the saved video." : "\(names) aren't redacted in the saved video."
+        return (short + (added.count == 1 ? " Combine again to redact it." : " Combine again to redact them."), short)
     }
 
     // Where each clip's tracks land in the combined video, given the clips and title cards before it.

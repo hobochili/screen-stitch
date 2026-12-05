@@ -163,7 +163,6 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SavedVideoBanner(insets: EdgeInsets(top: 16, leading: 0, bottom: 0, trailing: 0))
             Spacer()
             VStack(spacing: 8) {
                 Text("Record clips, then stitch them into one video")

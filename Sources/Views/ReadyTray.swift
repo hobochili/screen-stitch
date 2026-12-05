@@ -208,6 +208,9 @@ struct ReadyFileInput: NSViewRepresentable {
             menu.addItem(MenuAction("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) })
             menu.addItem(MenuAction("Copy") { model.copyReady(files) })
             menu.addItem(NSSharingServicePicker(items: files).standardShareMenuItem)
+            if files.count == 1, model.hiddenRecord(for: file)?.texts.isEmpty == false {
+                menu.addItem(MenuAction("Check Redactions…") { model.checkHiddenText(in: file) })
+            }
             menu.addItem(.separator())
             menu.addItem(MenuAction("Move to Trash") { model.trashReady(files) })
             return menu

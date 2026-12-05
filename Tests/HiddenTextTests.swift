@@ -495,7 +495,8 @@ import Vision
         #expect(model.hiddenSummary(for: output) == "4242 redacted in 1 place. Check it before you share.")
         #expect(model.staleNote(for: output) == nil)
         model.addHiddenText("Order total")
-        #expect(model.staleNote(for: output) == "This video doesn't redact “Order total”. Combine again to redact it.")
+        #expect(model.staleNote(for: output)?.full == "“Order total” isn't redacted in the saved video. Combine again to redact it.")
+        #expect(model.newsVideo?.standardizedFileURL == output.standardizedFileURL)
         // The covered copy is gone once the video is made.
         #expect(try covered().subtracting(before).isEmpty)
     }

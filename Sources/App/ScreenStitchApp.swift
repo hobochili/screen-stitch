@@ -82,6 +82,9 @@ struct EditCommands: View {
             .keyboardShortcut(.delete, modifiers: .command)
             .disabled(model.recording.isRecording || model.mode == .single || !model.selectionHasClips)
         Button("Redact Text…") { model.showsHideTextList = true }
+        let check = model.newestRedactionCheck
+        Button("Check Redactions…") { check?() }
+            .disabled(check == nil)
     }
 }
 

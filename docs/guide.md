@@ -13,12 +13,12 @@ launches (see [Starting over](#starting-over)).
 
 Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…**, [**Take
 Screenshot** and **Redact Image…**](#screenshots) below it. After
-that, it shows the list of clips. **Title Cards**, **Sort by Date** and **Clear Session** are in the header above the
-list, and **Record Another** is just below it, with **Take Screenshot** on the right. **Ready to Attach** comes next,
+that, it shows the list of clips. **Title Cards** is in the header above the list, and the **⋯** beside it has **Sort by
+Date** and **Clear Session**. **Record Another** is just below the list, with **Take Screenshot** on the right. **Ready to Attach** comes next,
 once you've saved something. The bottom bar, below that, is where you choose the resolution and
 quality and combine the clips. Its status line shows one message at a time: an error
-first, then a note about what you just did, then the video being saved, then the folder being watched, and otherwise a
-summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
+first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
+then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
 toolbar at the top has **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once you've
 combined something. Until you have a clip, **Watch for Recordings** is only in the File menu.
 
@@ -197,16 +197,16 @@ If a clip can't be searched, the footer says "Couldn't search “clip name”", 
 again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
 for example because it's rotated, the message says to remove it from the list.
 
-Before you share the video, click **Check Redactions…** on the saved-video card (or the button on the **Saved** line). A
-sheet shows the saved video and lists every spot where text was redacted, each with a picture of its box. Click one, or
+Before you share the video, click **Check Redactions…** beside **Saved** in the bottom bar. It's also in the Edit menu,
+and on the video's right-click menu in [**Ready to Attach**](#ready-to-attach). A sheet shows the saved video and lists every spot where text was redacted, each with a picture of its box. Click one, or
 use the arrows, and the video stops on the moment the text first shows, with that box outlined in yellow. Check the box
 covers the text, then press play to watch it through. If you can still read something, click **Still see something?**,
 then **Redact More Text…**, add the text the way it appears, and combine again. That searches every clip for the new
-text, so it takes a while. If you add text after saving, the card is replaced by the compact **Saved** line, which says
-"This video doesn't redact “4242”. Combine again to redact it."
+text, so it takes a while. If you add text after saving, the bottom bar says "“4242” isn't redacted in the saved video.
+Combine again to redact it."
 
-If some text wasn't found, the saved-video card says so in orange, and **Check Redactions…** is there even when nothing
-was redacted. Play the video through to check the text really isn't in it before you share.
+If some text wasn't found, the bottom bar says so beside **Saved**, with an orange warning, and **Check Redactions…** is
+there even when nothing was redacted. Play the video through to check the text really isn't in it before you share.
 
 - Type the text as it appears on screen. Capital letters don't matter.
 - Text that wraps onto a second line is found only one line at a time, so add each line as its own entry.
@@ -261,14 +261,11 @@ session. A video being saved also keeps its clips in place. See [Removing clips]
 Before it starts, Screen Stitch checks that every clip's file is still there. If one was moved, renamed or deleted, the
 bottom bar names it. Remove it from the list, or add it again from where it is now.
 
-When it's done, a card at the top of the list shows the saved video and its size compared with the clips, with **Show in
-Finder**, **Open** and **Share…**. **Share…** opens the macOS share menu. You can also drag the video's thumbnail into
-Mail, Messages, a Finder window or any other app that takes files.
-
-That card stays until you change the list. Then a smaller **Saved** line takes its place, with the video's name, size
-and time, plus **Show in Finder**, **Open** and **Share…**. You can drag the name out like the thumbnail. If you've saved
-several videos in this session, the line says "2 videos saved" instead. Click it to pick which video the line shows. A
-saved video you delete or move in the Finder drops off the line.
+When it's done, the bottom bar says **Saved** with the video's name and its size compared with the clips, and the video
+joins [**Ready to Attach**](#ready-to-attach), where you can drag it into Mail, Messages, a form or any other app that
+takes files, or right-click it for **Open**, **Show in Finder** and **Share**. If it redacts text, **Check Redactions…**
+is beside **Saved**, in blue until you've checked. You can drag the name out too. The bar goes back to the session's
+summary once you change the list.
 
 > [!TIP]
 > With two or more clips that all have the same size and format, an arrow next to **Combine & Compress…** offers
@@ -281,11 +278,10 @@ saved video you delete or move in the Finder drops off the line.
 
 Your session is saved as you go, so closing the window or quitting doesn't lose it. The next time you open Screen
 Stitch, the clips, the text to redact, the title cards, the order and **Ready to Attach** are back. A clip that was moved or deleted, or can't
-be read any more, is left out, and a warning names it. The **Saved** line for your videos comes back too, but the full
-card doesn't.
+be read any more, is left out, and a warning names it.
 
-Click **Clear Session** (⌘N) to empty the list and begin a new session. It's in the list header, or in **Ready to
-Attach** while the list is empty. Screen Stitch asks what to do with the files first:
+Click **Clear Session** (⌘N) to empty the list and begin a new session. It's in the **⋯** in the list header, the File
+menu, or **Ready to Attach** while the list is empty. Screen Stitch asks what to do with the files first:
 
 | Choice | What happens |
 | :--- | :--- |
@@ -361,7 +357,8 @@ both modes. It's there to drag into a web form, an email or a message.
 
 - Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
   or ⇧-click to pick more, then drag any picked file to take them all.
-- Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**.
+- Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**,
+  and **Check Redactions…** for a video that redacts text.
   **Copy** copies a lone screenshot as a picture too, for pages that take a paste.
 - **Show in Finder** shows them all, or just the picked ones.
 
