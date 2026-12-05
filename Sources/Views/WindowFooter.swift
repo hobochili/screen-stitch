@@ -67,10 +67,11 @@ struct RedactTextToggle: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
                         }
+                        // A warning keeps its room ahead of the list of words, which the person already knows.
                         Text(verbatim: detail)
                             .foregroundStyle(search?.warns == true ? .primary : .secondary)
                             .lineLimit(1)
-                            .layoutPriority(2)
+                            .layoutPriority(search?.warns == true ? 4 : 2)
                     }
                     if let note = search?.note {
                         Text(verbatim: "· \(note)")
