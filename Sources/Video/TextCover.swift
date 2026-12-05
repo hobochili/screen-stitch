@@ -220,7 +220,8 @@ enum TextCover {
 
     // Outside close readings, a box drawn while its text goes unread stays only where the text looks as it did when read
     // (the last reading, or the first for a box drawn early), so boxes don't linger after text scrolls away or show up
-    // before it arrives. A box drawn by hand covers exactly where it was drawn, whatever the picture.
+    // before it arrives. A box drawn by hand covers exactly where it was drawn, or where following it found, whatever
+    // the picture.
     private static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], drawn hand: [DrawnBox],
                               looks: inout [Int: TextLook], firstLooks: [Int: TextLook]) throws {
         let boxes = tracks.indices.compactMap { index in
@@ -260,8 +261,9 @@ enum TextCover {
             drawn.append(Self.fitted(padded, around: pixels, in: frame))
         }
         for box in shown {
-            drawn.append(CGRect(x: box.rect.minX * Double(width), y: box.rect.minY * Double(height), width: box.rect.width * Double(width),
-                                height: box.rect.height * Double(height)).integral)
+            let rect = box.rect(at: time)
+            drawn.append(CGRect(x: rect.minX * Double(width), y: rect.minY * Double(height), width: rect.width * Double(width),
+                                height: rect.height * Double(height)).integral)
         }
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         for rect in drawn {

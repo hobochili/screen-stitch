@@ -86,6 +86,10 @@ final class StitchModel {
     }
     // The clip open in Draw Redactions.
     var redactingClip: ClipRedaction?
+    // Boxes being followed through their clip, with how far along each is from 0 to 1, and why any couldn't be.
+    var following: [UUID: Double] = [:]
+    var followFailures: [UUID: String] = [:]
+    @ObservationIgnored var followStops: [UUID: CancelFlag] = [:]
     // Where the session is kept between launches. Tests use a file of their own, or none.
     @ObservationIgnored var sessionFile = SavedSession.defaultFile
     // The start screen waits while the last session comes back, so it doesn't flash up first.
@@ -1156,6 +1160,7 @@ final class StitchModel {
         sessionOutputs = []
         readyFiles = []
         readyPicks = []
+        stopFollowing()
         drawnBoxes = [:]
         hiddenRecords = [:]
         checkedVideos = []

@@ -228,10 +228,14 @@ opens in a player.
    **End Here**. You can also drag the ends of the box's bar under the timeline. **Whole Clip** puts it back.
 
 A box is black while it covers the frame on screen, and a dashed outline when it doesn't. Click one to pick it, and
-**Delete** (or ⌫) removes it. A box stays where you drew it, so if the thing moves, as when a page scrolls, draw another
-box for where it moves to. The clip's row shows how many boxes it has. They're burned into the video you save, as
+**Delete** (or ⌫) removes it. The clip's row shows how many boxes it has. They're burned into the video you save, as
 found text is, and kept with the session. **Check Redactions…** doesn't list them yet, so play the saved video through
 to check them.
+
+If the thing moves, as when a page scrolls, pick its box and turn on **Follow it as it moves**. Screen Stitch finds it in
+every frame, starting from the one you drew the box on, and the box moves with it, even off the edge of the frame.
+Where it loses the thing, as under a page's header, an orange mark shows under the timeline, so check those frames and
+draw another box if it shows there. **Done** waits until following is finished.
 - Only what's on screen is redacted. Sound isn't changed.
 
 ## Combining

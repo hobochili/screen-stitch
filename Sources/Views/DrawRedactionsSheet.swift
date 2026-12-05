@@ -119,7 +119,7 @@ struct DrawRedactionsSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("Pause, then drag over anything to cover it, such as a number the text search misses. A new box covers the whole clip. Move its start and end to where the number shows.")
+                Text("Pause, then drag over anything to cover it, such as a number the text search misses. A new box covers the whole clip. Move its start and end to where the number shows, and if it moves, have the box follow it.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -128,6 +128,11 @@ struct DrawRedactionsSheet: View {
                         ForEach(Array(boxes.enumerated()), id: \.element.id) { index, box in
                             HStack {
                                 Text(verbatim: "Box \(index + 1)")
+                                if box.path != nil {
+                                    Image(systemName: "scope")
+                                        .foregroundStyle(.secondary)
+                                        .help("Follows what it covers")
+                                }
                                 Spacer()
                                 Text(verbatim: "\(Self.clock(box.start))–\(Self.clock(box.end))")
                                     .font(.callout.monospacedDigit())
@@ -146,6 +151,8 @@ struct DrawRedactionsSheet: View {
                     Spacer()
                     Button("Done") { model.closeRedactions() }
                         .keyboardShortcut(.defaultAction)
+                        .disabled(!model.following.isEmpty)
+                        .help(model.following.isEmpty ? "" : "Wait for the box to be followed through the clip, or turn following off")
                 }
             }
             .padding(16)
@@ -171,8 +178,43 @@ struct DrawRedactionsSheet: View {
                 .keyboardShortcut(.delete, modifiers: [])
                 .help("Delete this box (⌫)")
             }
+            Toggle("Follow it as it moves", isOn: Binding(get: { box.path != nil || model.following[box.id] != nil }, set: { on in
+                if on {
+                    model.follow(box.id, in: clip)
+                } else {
+                    model.stopFollowing(box.id, in: clip)
+                }
+            }))
+            .help("Move the box with what it covers, as when a page scrolls. Screen Stitch finds it in every frame, starting from the one you drew the box on.")
+            followStatus(box, clip: clip)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .controlSize(.small)
+    }
+
+    @ViewBuilder private func followStatus(_ box: DrawnBox, clip: Clip) -> some View {
+        if let progress = model.following[box.id] {
+            HStack(spacing: 6) {
+                ProgressView(value: progress)
+                    .frame(width: 70)
+                Text(verbatim: "Following it… \(Int(progress * 100))%")
+                    .foregroundStyle(.secondary)
+            }
+        } else if let failure = model.followFailures[box.id] {
+            Text(verbatim: "Couldn't follow it. \(failure)")
+                .foregroundStyle(.orange)
+        } else if box.path != nil {
+            let lost = box.lostStretches(clipDuration: clip.duration)
+            if let first = lost.first {
+                let when = lost.count == 1 ? "from \(Self.clock(first.lowerBound)) to \(Self.clock(first.upperBound))" : "\(lost.count) times"
+                Text(verbatim: "Lost it \(when), in orange under the timeline. There the box only guesses where it is, so check those frames.")
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Found it in every frame it covers.")
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     // "1:05.4", to a tenth of a second, since a box can start partway through a second.
@@ -196,6 +238,7 @@ struct RedactionCanvas: View {
             let size = CGSize(width: (CGFloat(clip.width) * fit).rounded(), height: (CGFloat(clip.height) * fit).rounded())
             ZStack(alignment: .topLeading) {
                 PlayerLayer(player: redaction.player)
+                    .frame(width: size.width, height: size.height)
                 ForEach(model.boxes(in: clip)) { box in
                     boxView(box, in: size)
                 }
@@ -208,7 +251,9 @@ struct RedactionCanvas: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            // A box that follows something off the edge goes partway past it.
+            .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 3).onChanged { value in
                 redaction.pause()
@@ -218,7 +263,8 @@ struct RedactionCanvas: View {
             }.onEnded { _ in
                 if let drag, !drag.isNull, size.width > 0, size.height > 0 {
                     redaction.selected = model.drawBox(CGRect(x: drag.minX / size.width, y: drag.minY / size.height,
-                                                              width: drag.width / size.width, height: drag.height / size.height), in: clip)
+                                                              width: drag.width / size.width, height: drag.height / size.height),
+                                                       in: clip, at: redaction.time)
                 }
                 drag = nil
             })
@@ -230,8 +276,9 @@ struct RedactionCanvas: View {
     private func boxView(_ box: DrawnBox, in size: CGSize) -> some View {
         let picked = redaction.selected == box.id
         let showing = box.covers(redaction.time)
-        let rect = CGRect(x: box.rect.minX * size.width, y: box.rect.minY * size.height, width: box.rect.width * size.width,
-                          height: box.rect.height * size.height)
+        let place = box.rect(at: redaction.time)
+        let rect = CGRect(x: place.minX * size.width, y: place.minY * size.height, width: place.width * size.width,
+                          height: place.height * size.height)
         return Rectangle()
             .fill(showing ? Color.black : Color.white.opacity(0.08))
             .overlay {
@@ -276,6 +323,13 @@ struct RedactionTimeline: View {
                         .fill(picked ? Color.accentColor : Color.secondary.opacity(0.55))
                         .frame(width: max(x(box.end) - x(box.start), 3), height: 5)
                         .offset(x: x(box.start), y: 18 + CGFloat(index) * Self.lane)
+                    // Where following lost what the box covers.
+                    ForEach(box.lostStretches(clipDuration: duration), id: \.lowerBound) { lost in
+                        Rectangle()
+                            .fill(.orange)
+                            .frame(width: max(x(lost.upperBound) - x(lost.lowerBound), 2), height: 5)
+                            .offset(x: x(lost.lowerBound), y: 18 + CGFloat(index) * Self.lane)
+                    }
                 }
                 Circle()
                     .fill(.white)

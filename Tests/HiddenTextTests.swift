@@ -711,7 +711,7 @@ private func makeTextVideo(_ url: URL, frames: Int, lines: (Int) -> [(String, NS
 }
 
 // The average brightness, 0 to 255, of a rectangle measured from the top left, in one frame of a video.
-private func brightness(of url: URL, frame index: Int, in rect: CGRect) throws -> Double {
+func brightness(of url: URL, frame index: Int, in rect: CGRect) throws -> Double {
     let asset = AVURLAsset(url: url)
     let reader = try AVAssetReader(asset: asset)
     let semaphore = DispatchSemaphore(value: 0)
