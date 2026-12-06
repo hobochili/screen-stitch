@@ -1,7 +1,7 @@
 @preconcurrency import AVFoundation
 import SwiftUI
 
-// Draw Redactions: click a word in the paused video to redact it wherever it shows, or drag over anything to cover it.
+// Draw Redactions: click a word in the video to redact it wherever it shows, or drag over anything to cover it.
 // A new box covers the whole clip until its start or end is moved.
 struct DrawRedactionsSheet: View {
     @Environment(StitchModel.self) private var model
@@ -38,7 +38,7 @@ struct DrawRedactionsSheet: View {
                     }
                     .toggleStyle(.button)
                     .keyboardShortcut("m", modifiers: [])
-                    .help(model.magnifiesRedactions ? "Stop magnifying under the pointer (M)" : "Magnify the frame under the pointer while paused (M)")
+                    .help(model.magnifiesRedactions ? "Stop magnifying under the pointer (M)" : "Magnify the frame under the pointer (M)")
                 }
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 14)
@@ -53,7 +53,7 @@ struct DrawRedactionsSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("Pause, then click a word to redact it wherever it shows, and the next word along for a phrase. Drag over anything else to cover it with a box.")
+                Text("\(model.magnifiesRedactions ? "Click" : "Pause, then click") a word to redact it wherever it shows, and the next word along for a phrase. Drag over anything else to cover it with a box.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -226,7 +226,7 @@ struct DrawRedactionsSheet: View {
     }
 }
 
-// The paused frame, its boxes, and the text the search covers in it. A box shows black while it covers the frame on
+// The frame on screen, its boxes, and the text the search covers in it. A box shows black while it covers the frame on
 // screen and as an outline otherwise. Click a word to redact it, drag to draw a box, and click a box to pick it.
 struct RedactionCanvas: View {
     @Environment(StitchModel.self) private var model
@@ -241,7 +241,7 @@ struct RedactionCanvas: View {
             let fit = min(geometry.size.width / CGFloat(max(clip.width, 1)), geometry.size.height / CGFloat(max(clip.height, 1)))
             let size = CGSize(width: (CGFloat(clip.width) * fit).rounded(), height: (CGFloat(clip.height) * fit).rounded())
             let clickable = clickable(in: size)
-            let magnified = model.magnifiesRedactions && !redaction.isPlaying ? pointer : nil
+            let magnified = model.magnifiesRedactions ? pointer : nil
             ZStack(alignment: .topLeading) {
                 PlayerLayer(player: redaction.player)
                     .frame(width: size.width, height: size.height)
@@ -277,11 +277,13 @@ struct RedactionCanvas: View {
             // The magnifier's cross marks where a click lands, and the pointer would hide what's under it.
             .pointerVisibility(magnified == nil ? .automatic : .hidden)
             .pointerStyle(clickable == nil ? nil : .link)
+            // While it plays, a click under the magnifier's cross also clicks the word there once it has paused.
             .onTapGesture { point in
+                guard size.width > 0, size.height > 0 else { return }
+                let point = CGPoint(x: point.x / size.width, y: point.y / size.height)
                 if redaction.isPlaying {
-                    redaction.pause()
-                } else if size.width > 0, size.height > 0,
-                          let word = redaction.word(at: CGPoint(x: point.x / size.width, y: point.y / size.height)) {
+                    redaction.pause(clickingAt: magnified == nil ? nil : point)
+                } else if let word = redaction.word(at: point) {
                     redaction.click(word, in: model)
                 }
             }
@@ -301,13 +303,16 @@ struct RedactionCanvas: View {
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .background(Color.black)
-        // Words are read once the frame has stayed on screen a moment, so scrubbing doesn't read every frame it passes.
+        // Words are read once the frame has stayed on screen a moment, so scrubbing doesn't read every frame it passes, or
+        // straight away for a click that paused it.
         .task(id: redaction.isPlaying ? -1 : redaction.time) {
-            if !redaction.isPlaying {
+            if !redaction.isPlaying, redaction.pendingClick == nil {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
             }
             await redaction.readWords()
+            guard !Task.isCancelled else { return }
+            redaction.clickPending(in: model)
         }
     }
 

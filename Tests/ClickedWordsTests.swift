@@ -43,6 +43,29 @@ import Testing
         #expect(redaction.word(at: CGPoint(x: call.midX, y: call.midY)) == nil)
     }
 
+    // A click while it plays pauses it, and clicks the word there once the paused frame is read.
+    @Test func aClickThatPausesClicksTheWordOnceItsRead() async throws {
+        let redaction = ClipRedaction(clip: try await page())
+        defer { redaction.close() }
+        redaction.seek(to: 1)
+        let point = CGPoint(x: 0.15, y: 0.62)
+        redaction.pause(clickingAt: point)
+        redaction.clickPending(in: model)
+        #expect(redaction.clicked.isEmpty)
+        await redaction.readWords()
+        let word = try #require(redaction.word(at: point), "\(redaction.words.map(\.text))")
+        redaction.clickPending(in: model)
+        #expect(redaction.clicked.map(\.text) == [word.text])
+        #expect(redaction.pendingClick == nil)
+
+        // Moving to another frame first drops it.
+        redaction.pause(clickingAt: point)
+        redaction.seek(to: 1.5)
+        await redaction.readWords()
+        redaction.clickPending(in: model)
+        #expect(redaction.clicked.count == 1)
+    }
+
     @Test func clickingTheNextWordAlongMakesAPhrase() async throws {
         model.hiddenText = [HiddenTextEntry(text: "call")]
         let redaction = await paused(on: try await page())

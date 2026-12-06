@@ -224,8 +224,10 @@ To pick what to redact by pointing at it in the video, click the box icon in a c
 choose **Draw Redactions…**. The clip opens in a player nearly as big as the window. Find a moment where the thing
 shows, then pause. Space plays and pauses, and ← and → step one frame.
 
-While it's paused, a round magnifying glass follows the pointer, so small print is easy to read and click. Its cross is
-where a click lands. To turn it off or on, click the magnifying glass beside the timeline, or press M.
+A round magnifying glass follows the pointer, so small print is easy to read and click, even while the video plays.
+Its cross is where a click lands. Clicking a word while the video plays pauses it, and the word is redacted once the
+paused frame has been read. To turn the glass off or on, click the magnifying glass beside the timeline, or press M.
+Without it, a click while the video plays only pauses it.
 
 **Click a word** to redact it wherever it shows. Pointing at a word outlines it, and clicking adds it to the Redact Text
 list, as it was read, so the search covers it in every frame and every clip. Click the next word along to make the two

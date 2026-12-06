@@ -39,6 +39,8 @@ final class ClipRedaction: Identifiable {
     // The time of the frame whose words are being read.
     private(set) var reading: Double?
     private(set) var clicked: [ClickedText] = []
+    // Where a click paused the video, as a fraction of the frame, so the word there is clicked once its frame is read.
+    private(set) var pendingClick: CGPoint?
     @ObservationIgnored private var listing: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
@@ -64,6 +66,7 @@ final class ClipRedaction: Identifiable {
     }
 
     func togglePlaying() {
+        pendingClick = nil
         if isPlaying {
             player.pause()
         } else {
@@ -74,13 +77,15 @@ final class ClipRedaction: Identifiable {
         }
     }
 
-    func pause() {
+    func pause(clickingAt point: CGPoint? = nil) {
+        pendingClick = point
         player.pause()
     }
 
     // To the exact frame, so a box's start or end set here is the frame on screen.
     func seek(to seconds: Double) {
         let seconds = min(max(seconds, 0), clip.duration)
+        pendingClick = nil
         time = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -88,6 +93,15 @@ final class ClipRedaction: Identifiable {
     func step(_ frames: Int) {
         pause()
         seek(to: time + Double(frames) * frame)
+    }
+
+    // Clicks the word where the video was clicked to pause it, once the frame it paused on has been read.
+    func clickPending(in model: StitchModel) {
+        guard let point = pendingClick, !isPlaying, wordsTime == time else { return }
+        pendingClick = nil
+        if let word = word(at: point) {
+            click(word, in: model)
+        }
     }
 
     func close() {
