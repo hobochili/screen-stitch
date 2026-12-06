@@ -20,7 +20,7 @@ quality and combine the clips. Its status line shows one message at a time: an e
 first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
 then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
 toolbar at the top has **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once you've
-combined something. Until you have a clip, **Watch for Recordings** is only in the File menu.
+combined something or while text is being searched for. Until you have a clip, **Watch for Recordings** is only in the File menu.
 
 The footer, a thin strip along the very bottom of the window in both modes, has the [Redact Text](#redacting-text) switch
 and the folder recordings save to.
@@ -180,7 +180,7 @@ Turning the footer's switch off, or the one at the top right of the sheet, keeps
 list turns grey. Turning it on again opens the sheet. **Clear List…** at the bottom left removes every entry, after
 asking first.
 
-The search runs by itself in the background, one clip at a time. It takes about half a minute per minute of video, so
+The search runs by itself in the background, one clip at a time, and **Exports** in the toolbar shows how far it has got. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
 the recording's way. Screen Stitch remembers the places it found for each text, so it doesn't search a clip again for text it
 has already searched. A new piece of text is searched for in every clip. The first search after installing Screen
@@ -264,7 +264,8 @@ minutes left · 1 more waiting". The time left shows once the bar has been movin
 the video's name. **Cancel** stops it and deletes the unfinished file.
 
 **Details** in the bottom bar (when the window is wide enough), or **Exports** in the toolbar, opens the **Exports** list: every video since you opened
-Screen Stitch, with what it's doing, a button to cancel it, and **Show in Finder** once it's saved. **Clear Finished**
+Screen Stitch, with what it's doing, a button to cancel it, and **Show in Finder** once it's saved. At the top, it shows
+the clip being searched for [text to redact](#redacting-text) and how many more clips wait. **Clear Finished**
 empties the finished ones. **Show Log** opens the **Export Log**, which is also in the Window menu. It lists what
 searches and exports did, with the time of each step, which helps when something is slow or fails. **Copy All** copies
 it and **Clear** empties it.

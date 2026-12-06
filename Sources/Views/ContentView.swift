@@ -123,11 +123,12 @@ struct ContentView: View {
                     ModePicker()
                 }
             }
-            // Shown once anything has been exported, so finished exports and the log stay in reach.
-            if !model.exports.isEmpty {
+            // Shown once anything has been exported, so finished exports and the log stay in reach, and while text is
+            // searched for.
+            if !model.exports.isEmpty || !model.searchesToShow.isEmpty {
                 ToolbarItem {
                     Button("Exports", systemImage: "arrow.down.circle") { model.showsExports.toggle() }
-                        .help("Videos saved or being saved since Screen Stitch opened")
+                        .help("Videos saved or being saved since Screen Stitch opened, and any search for text under way")
                         .popover(isPresented: Binding(get: { model.showsExports }, set: { model.showsExports = $0 }), arrowEdge: .bottom) {
                             ExportsList()
                                 .environment(model)

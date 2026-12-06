@@ -364,10 +364,9 @@ extension StitchModel {
         return export.clips.contains { $0.url == clip.url } && needsSearch(clip, for: export.texts)
     }
 
-    // Searches one clip at a time: the unfinished exports' clips first, in the order they were started, then the
-    // session's. While recording, searches and FFmpeg carry on in the background band and redacting waits, so capture
-    // keeps the processors and video encoder it needs.
-    func updateSearches() {
+    // What each list wants looked for in each clip: the unfinished exports' first, in the order they were started, then
+    // the session's.
+    private var searchWants: [(clip: Clip, texts: [String])] {
         var wanted: [(clip: Clip, texts: [String])] = []
         for export in exports where export.isActive && !export.texts.isEmpty && !export.joins {
             wanted += export.clips.map { ($0, export.texts) }
@@ -377,6 +376,27 @@ extension StitchModel {
             let open = clips.filter { $0.url == redactingClip?.clip.url }
             wanted += (open + clips.filter { $0.url != redactingClip?.clip.url }).map { ($0, activeHiddenText) }
         }
+        return wanted
+    }
+
+    // The clips still to be searched, in the order they will be, for the Exports list. The save in progress shows its
+    // own clips' searches as its first step, so they're left out.
+    var searchesToShow: [Clip] {
+        let saving = runningExport.flatMap { $0.texts.isEmpty || $0.joins ? nil : $0 }
+        var seen: Set<URL> = []
+        return searchWants.compactMap { want in
+            guard needsSearch(want.clip, for: want.texts), seen.insert(want.clip.url).inserted else { return nil }
+            if let saving, saving.clips.contains(where: { $0.url == want.clip.url }), needsSearch(want.clip, for: saving.texts) {
+                return nil
+            }
+            return want.clip
+        }
+    }
+
+    // Searches one clip at a time, in searchWants' order. While recording, searches and FFmpeg carry on in the background
+    // band and redacting waits, so capture keeps the processors and video encoder it needs.
+    func updateSearches() {
+        let wanted = searchWants
         let urls = Set(wanted.map(\.clip.url))
         for (url, search) in textSearches where search.isBusy && !urls.contains(url) {
             search.cancel()

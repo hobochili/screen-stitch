@@ -37,7 +37,7 @@ struct ExportsLine: View {
     }
 }
 
-// Every export since the app opened, newest first, with what each is doing.
+// Every export since the app opened, newest first, with what each is doing, below any text search under way.
 struct ExportsList: View {
     @Environment(StitchModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -51,6 +51,11 @@ struct ExportsList: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    let searches = model.searchesToShow
+                    if let next = searches.first {
+                        SearchRow(clip: next, waiting: searches.count - 1)
+                        Divider()
+                    }
                     ForEach(model.exports.reversed()) { export in
                         ExportRow(export: export)
                         Divider()
@@ -126,6 +131,52 @@ struct ExportRow: View {
 
     private var failed: Bool {
         if case .failed = export.status { true } else { false }
+    }
+}
+
+// The clip being searched for text, or next to be, and how many wait behind it. It has no Cancel, since a search
+// starts again by itself while its text is still in the list.
+struct SearchRow: View {
+    @Environment(StitchModel.self) private var model
+    let clip: Clip
+    let waiting: Int
+
+    var body: some View {
+        let search = model.textSearches[clip.url]
+        let busy = search?.isBusy == true
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: clip.name)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if busy, let search {
+                ProgressView(value: search.isPreparing ? nil : search.progress)
+                    .controlSize(.small)
+            }
+            Text(verbatim: status(search, busy: busy))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func status(_ search: TextSearch?, busy: Bool) -> String {
+        var parts: [String]
+        if let search, busy {
+            parts = search.isPreparing ? ["Getting text recognition ready, once, for about a minute"]
+                : ["Looking for text", "\(Int(search.progress * 100))%"]
+            if model.recording.isCapturing { parts.append("Slower while recording") }
+        } else {
+            // Only the save's own clips are searched ahead of this one.
+            let saveSearching = model.textSearches.values.contains(where: \.isBusy)
+            parts = [saveSearching ? "Waiting while the save looks for text" : "Waiting to look for text"]
+        }
+        if waiting > 0 { parts.append(waiting == 1 ? "1 more clip waiting" : "\(waiting) more clips waiting") }
+        return parts.joined(separator: " · ")
     }
 }
 
