@@ -210,12 +210,12 @@ struct EncodeCleanupTests {
             return
         }
         let info = try videoInfo(output)
-        #expect(abs(info.duration - 4) < 0.15)
+        #expect(abs(info.duration - 4 - dogSeconds) < 0.15)
         #expect(info.audioChannels == 2)
         // White clips around a dark card: bright, dark, bright.
-        #expect(try averageBrightness(of: output, at: 0.5) > 200)
-        #expect(try averageBrightness(of: output, at: 2.0) < 60)
-        #expect(try averageBrightness(of: output, at: 3.5) > 200)
+        #expect(try averageBrightness(of: output, at: dogSeconds + 0.5) > 200)
+        #expect(try averageBrightness(of: output, at: dogSeconds + 2.0) < 60)
+        #expect(try averageBrightness(of: output, at: dogSeconds + 3.5) > 200)
     }
 }
 

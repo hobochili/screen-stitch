@@ -192,7 +192,7 @@ import Testing
         first.copyFormat = "video:h264:x"
         second.copyFormat = "video:h264:x"
         model.items = [.clip(first), .clip(second)]
-        #expect(model.canCombineWithoutCompressing)
+        #expect(model.canCombineWithoutCompressing == !DogIntro.isOn)
         model.toggleBeforeAndAfter()
         #expect(!model.canCombineWithoutCompressing)
         #expect(model.totalDuration == 12.5)

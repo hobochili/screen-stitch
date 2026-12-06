@@ -126,7 +126,7 @@ private func cropReadings(_ arguments: [String]) throws -> [String] {
 }
 
 // What FFmpeg's filters print while it decodes to nowhere.
-private func filterLog(_ arguments: [String]) throws -> String {
+func filterLog(_ arguments: [String]) throws -> String {
     let process = Process()
     process.executableURL = tools!.ffmpeg
     process.arguments = ["-v", "info"] + arguments + ["-f", "null", "-"]

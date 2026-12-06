@@ -1308,10 +1308,10 @@ final class StitchModel {
         !isManuallyOrdered
     }
 
-    // Title cards and boxes over hidden text have to be drawn into the video, so a session with either can't be joined
-    // as is. Until the search is done, hidden text counts as found.
+    // Title cards, the dog and boxes over hidden text have to be drawn into the video, so a session with any of them
+    // can't be joined as is. Until the search is done, hidden text counts as found.
     var canCombineWithoutCompressing: Bool {
-        titleCards.isEmpty && EncodeJob.canJoin(clips)
+        !DogIntro.isOn && titleCards.isEmpty && EncodeJob.canJoin(clips)
             && clips.allSatisfy { hiddenTextTracks(for: $0)?.isEmpty == true && drawnBoxes[$0.url, default: []].isEmpty }
     }
 
@@ -1531,7 +1531,9 @@ final class StitchModel {
                         return .clip(covered[clip.id] ?? clip)
                     case let .card(card):
                         let image = temporary.appendingPathComponent("screen-stitch-card-\(UUID().uuidString).png")
-                        guard let data = TitleCardImage.png(card, width: width, height: height) else {
+                        let drawn = DogIntro.isDog(card) ? DogIntro.png(width: width, height: height)
+                            : TitleCardImage.png(card, width: width, height: height)
+                        guard let data = drawn else {
                             throw CocoaError(.fileWriteUnknown)
                         }
                         try data.write(to: image)

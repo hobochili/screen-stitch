@@ -59,7 +59,7 @@ final class Export: Identifiable {
     init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int,
          boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true) {
         self.output = output
-        self.items = items
+        self.items = DogIntro.leading(items, joins: joins)
         self.size = size
         self.quality = quality
         self.texts = texts

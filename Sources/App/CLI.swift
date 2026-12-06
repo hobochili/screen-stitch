@@ -41,7 +41,18 @@ enum CLI {
         for (index, clip) in clips.enumerated() {
             log("\(index + 1). \(clip.name)  \(clip.date.formatted(date: .abbreviated, time: .standard))  \(formatDuration(clip.duration))  \(clip.width)×\(clip.height)  audio streams: \(clip.audioStreams)")
         }
-        let job = EncodeJob(clips: clips, size: size, quality: quality, output: output)
+        var segments = clips.map { EncodeJob.Segment.clip($0) }
+        var dogImage: URL?
+        if DogIntro.isOn {
+            let (width, height, _) = EncodeJob.canvas(for: clips, size: size)
+            let image = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-dog-\(UUID().uuidString).png")
+            guard let data = DogIntro.png(width: width, height: height), (try? data.write(to: image)) != nil else {
+                fail("couldn't draw the dog")
+            }
+            segments.insert(.card(DogIntro.card, image: image), at: 0)
+            dogImage = image
+        }
+        let job = EncodeJob(segments: segments, size: size, quality: quality, output: output)
         log("ffmpeg " + job.arguments.map { $0.contains(" ") || $0.contains(";") ? "'\($0)'" : $0 }.joined(separator: " "))
 
         let finished = DispatchSemaphore(value: 0)
@@ -59,9 +70,11 @@ enum CLI {
                 }
             )
         } catch {
+            dogImage.map { try? FileManager.default.removeItem(at: $0) }
             fail("couldn't start ffmpeg: \(error.localizedDescription)")
         }
         finished.wait()
+        dogImage.map { try? FileManager.default.removeItem(at: $0) }
         log("")
         guard result.status == 0 else { fail("ffmpeg failed (\(result.status)):\n\(result.errors)") }
         let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
