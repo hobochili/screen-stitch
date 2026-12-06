@@ -43,7 +43,7 @@ enum CLI {
         }
         var segments = clips.map { EncodeJob.Segment.clip($0) }
         var dogImage: URL?
-        if DogIntro.isOn {
+        if StitchModel.defaults.bool(forKey: DogIntro.key) {
             let (width, height, _) = EncodeJob.canvas(for: clips, size: size)
             let image = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-dog-\(UUID().uuidString).png")
             guard let data = DogIntro.png(width: width, height: height), (try? data.write(to: image)) != nil else {

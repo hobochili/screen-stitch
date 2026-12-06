@@ -1,9 +1,9 @@
 import AppKit
 
-// A test feature: every saved video opens on a cartoon puppy for two seconds, silent, then the video as it was.
-// Set isOn to false to turn it off.
+// A test feature: every saved video opens on a cartoon puppy for two seconds, silent, then the video as it was. It's off
+// unless turned on with `defaults write local.screen-stitch dogIntro -bool true` and a relaunch.
 enum DogIntro {
-    static let isOn = true
+    static let key = "dogIntro"
 
     // Goes ahead of an export's items like any title card. It's known by its id, so it's drawn as the dog.
     static let card = TitleCard(text: "", duration: 2)
@@ -13,8 +13,8 @@ enum DogIntro {
     }
 
     // Joining copies the clips as they are, so it can't open on the dog.
-    static func leading(_ items: [SessionItem], joins: Bool) -> [SessionItem] {
-        isOn && !joins ? [.card(card)] + items : items
+    static func leading(_ items: [SessionItem], joins: Bool, on: Bool) -> [SessionItem] {
+        on && !joins ? [.card(card)] + items : items
     }
 
     // A puppy's head and shoulders on a sky-blue background, at the video's size. It's drawn on a 1000-point square

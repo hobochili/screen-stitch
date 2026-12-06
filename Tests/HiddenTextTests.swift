@@ -462,11 +462,11 @@ import Vision
             try makeVideo(folder.file(name), width: 320, height: 240)
             model.items.append(.clip(try Prober.probe(folder.file(name), ffprobe: tools!.ffprobe)))
         }
-        #expect(model.canCombineWithoutCompressing == !DogIntro.isOn)
+        #expect(model.canCombineWithoutCompressing)
         model.addHiddenText("9611")
         #expect(!model.canCombineWithoutCompressing)
         try await searched(model)
-        #expect(model.canCombineWithoutCompressing == !DogIntro.isOn)
+        #expect(model.canCombineWithoutCompressing)
         #expect(model.hidingLine == "Redacting 9611 · Not found in these clips")
         #expect(model.hiddenTextStatus(model.hiddenText[0]) == "Not found in these clips")
     }
@@ -498,11 +498,11 @@ import Vision
         let text = try readText(output)
         #expect(!text.contains { $0.contains("4242") })
         #expect(text.contains { $0.contains("Order total") })
-        // The places are in the saved video's time, after the dog and the title card.
+        // The places are in the saved video's time, after the title card.
         let record = try #require(model.hiddenRecord(for: output))
         #expect(record.texts == ["4242"])
         #expect(record.places.map(\.clip) == [1])
-        #expect(record.places[0].start >= dogSeconds + model.titleCards[0].duration)
+        #expect(record.places[0].start >= model.titleCards[0].duration)
         let at = try #require(record.places[0].at), box = try #require(record.places[0].box)
         #expect(at >= record.places[0].start && at <= record.places[0].end)
         #expect(CGRect(x: 0, y: 0, width: 1, height: 1).contains(box))

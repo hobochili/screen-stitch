@@ -80,12 +80,12 @@ struct DrawnBoxExportTests {
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(model.exports.first?.status == .done(outputBytes: Int64((try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)))
-        #expect(try averageBrightness(of: output, at: dogSeconds + 0.5) > 200)
-        #expect(try averageBrightness(of: output, at: dogSeconds + 1.5) < 40)
-        #expect(try averageBrightness(of: output, at: dogSeconds + 2.5) > 200)
+        #expect(try averageBrightness(of: output, at: 0.5) > 200)
+        #expect(try averageBrightness(of: output, at: 1.5) < 40)
+        #expect(try averageBrightness(of: output, at: 2.5) > 200)
         // Listed for Check Redactions, on a frame where it covers.
         let record = try #require(model.hiddenRecord(for: output))
-        #expect(record.places == [HiddenPlace(start: dogSeconds + 1, end: dogSeconds + 2, text: "Box 1", clip: 1, at: dogSeconds + 1,
+        #expect(record.places == [HiddenPlace(start: 1, end: 2, text: "Box 1", clip: 1, at: 1,
                                               box: CGRect(x: 0, y: 0, width: 1, height: 1), drawn: true)])
         #expect(model.hiddenSummary(for: output) == "1 box drawn by hand. Check it before you share.")
         model.checkHiddenText(in: output)

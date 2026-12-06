@@ -1,12 +1,17 @@
 import Foundation
 import Testing
 
-// What the dog adds to the front of every saved video, for tests that time what comes after it.
-let dogSeconds = DogIntro.isOn ? DogIntro.card.duration : 0
-
 @MainActor
-@Suite(.enabled(if: tools != nil && DogIntro.isOn, "needs FFmpeg and the dog turned on"), .serialized)
+@Suite(.enabled(if: tools != nil, "needs FFmpeg"), .serialized)
 struct DogIntroTests {
+    // A hidden setting, off unless turned on.
+    @Test func theDogIsOffUnlessTurnedOn() {
+        let model = StitchModel()
+        model.useGlobalShortcuts = false
+        #expect(!model.opensOnDog)
+        #expect(DogIntro.leading([], joins: false, on: false).isEmpty)
+    }
+
     // A white clip with a tone, saved the way Combine saves it.
     @Test func aSavedVideoOpensOnTheDogInSilenceThenPlaysTheClipInSync() async throws {
         let folder = try TemporaryFolder()
@@ -14,6 +19,7 @@ struct DogIntroTests {
         try makeVideo(input, width: 640, height: 360, seconds: 3, color: "white", audio: true)
         let model = StitchModel()
         model.useGlobalShortcuts = false
+        model.opensOnDog = true
         model.items = [.clip(try Prober.probe(input, ffprobe: tools!.ffprobe))]
         #expect(!model.canCombineWithoutCompressing)
         let output = folder.file("out.mp4")

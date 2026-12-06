@@ -57,9 +57,9 @@ final class Export: Identifiable {
     @ObservationIgnored var stageStartedAt = Date()
 
     init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int,
-         boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true) {
+         boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true, opensOnDog: Bool = false) {
         self.output = output
-        self.items = DogIntro.leading(items, joins: joins)
+        self.items = DogIntro.leading(items, joins: joins, on: opensOnDog)
         self.size = size
         self.quality = quality
         self.texts = texts

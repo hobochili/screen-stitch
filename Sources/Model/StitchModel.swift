@@ -23,6 +23,8 @@ final class StitchModel {
     @ObservationIgnored private(set) var screenshots: ScreenshotFlow!
     // A newer build installed over this one, which Restart to Update opens.
     var update: Update?
+    // The hidden dog intro, read at launch. Tests turn it on for their own model.
+    var opensOnDog = StitchModel.defaults.bool(forKey: DogIntro.key)
     @ObservationIgnored var updateTimer: Timer?
     // The latest Check for Updates, which the Software Update window shows.
     var updateCheck: UpdateCheck?
@@ -1311,7 +1313,7 @@ final class StitchModel {
     // Title cards, the dog and boxes over hidden text have to be drawn into the video, so a session with any of them
     // can't be joined as is. Until the search is done, hidden text counts as found.
     var canCombineWithoutCompressing: Bool {
-        !DogIntro.isOn && titleCards.isEmpty && EncodeJob.canJoin(clips)
+        !opensOnDog && titleCards.isEmpty && EncodeJob.canJoin(clips)
             && clips.allSatisfy { hiddenTextTracks(for: $0)?.isEmpty == true && drawnBoxes[$0.url, default: []].isEmpty }
     }
 
@@ -1383,7 +1385,8 @@ final class StitchModel {
             drawnBoxes[clip.url].flatMap { $0.isEmpty ? nil : (clip.id, $0) }
         })
         let export = Export(output: output, items: items, size: outputSize, quality: quality, texts: texts,
-                            joins: !compressing && canCombineWithoutCompressing, session: sessionNumber, boxes: boxes)
+                            joins: !compressing && canCombineWithoutCompressing, session: sessionNumber, boxes: boxes,
+                            opensOnDog: opensOnDog)
         exports.append(export)
         state = .idle
         let clipCount = export.clips.count == 1 ? "1 clip" : "\(export.clips.count) clips"

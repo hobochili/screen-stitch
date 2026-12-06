@@ -28,7 +28,8 @@ extension StitchModel {
             }
             let texts = activeHiddenText
             let export = Export(output: singleOutput(for: url), items: [.clip(clip)], size: outputSize, quality: quality,
-                                texts: texts, joins: false, session: sessionNumber, isSingle: true, keepsOriginal: keepsOriginals)
+                                texts: texts, joins: false, session: sessionNumber, isSingle: true, keepsOriginal: keepsOriginals,
+                                opensOnDog: opensOnDog)
             exports.append(export)
             singleExport = export
             warning = nil

@@ -1,7 +1,7 @@
 # Development
 
 [Building](#building) · [Versioning](#versioning) · [Updating](#updating) · [Signing](#signing) · [Tests](#tests) ·
-[Code layout](#code-layout)
+[Hidden settings](#hidden-settings) · [Code layout](#code-layout)
 
 ## Building
 
@@ -84,6 +84,12 @@ isn't installed.
 the runner is wrapped as an app signed like Screen Stitch and inherits the installed app's permission. That means you
 need the [signing certificate](#signing) and an installed Screen Stitch that's allowed to record. Test windows flash up
 while the tests run, so leave the Mac alone for about 10 seconds. Each test's clip is kept in `build/tests/capture`.
+
+## Hidden settings
+
+- **Dog intro:** every saved video opens on a cartoon puppy for two seconds. It's off. Turn it on with
+  `defaults write local.screen-stitch dogIntro -bool true`, or off again with
+  `defaults delete local.screen-stitch dogIntro`, then quit and reopen Screen Stitch.
 
 ## Code layout
 
