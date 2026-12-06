@@ -1,0 +1,114 @@
+import AppKit
+import Foundation
+import Testing
+
+@MainActor @Suite(.serialized) struct ClickedWordsTests {
+    private let folder: TemporaryFolder
+    private let model: StitchModel
+
+    init() throws {
+        folder = try TemporaryFolder()
+        model = StitchModel()
+        model.useGlobalShortcuts = false
+    }
+
+    // A still page with a phone number on it.
+    private func page() async throws -> Clip {
+        let url = folder.file("page.mov")
+        try await makeLinesVideo(url, frames: 40) { _ in
+            [("Order total $36.00", NSPoint(x: 60, y: 260)), ("Call (512) 555-0142", NSPoint(x: 60, y: 120))]
+        }
+        return Clip(url: url, date: Date(), duration: 2, width: 640, height: 360, videoStream: 0, audioStreams: 0, fileSize: 0)
+    }
+
+    private func paused(on clip: Clip, at time: Double = 1) async -> ClipRedaction {
+        let redaction = ClipRedaction(clip: clip)
+        redaction.seek(to: time)
+        await redaction.readWords()
+        return redaction
+    }
+
+    private func word(_ text: String, in redaction: ClipRedaction) throws -> Screenshot.Word {
+        try #require(redaction.words.first { $0.text == text }, "\(redaction.words.map(\.text))")
+    }
+
+    @Test func theWordsOfThePausedFrameAreRead() async throws {
+        let redaction = await paused(on: try await page())
+        defer { redaction.close() }
+        #expect(Set(redaction.words.map(\.text)).isSuperset(of: ["Call", "(512)", "555-0142", "$36.00"]))
+        let call = redaction.fraction(try word("Call", in: redaction).cover)
+        #expect(redaction.word(at: CGPoint(x: call.midX, y: call.midY))?.text == "Call")
+        // They're only for the frame they were read in.
+        redaction.seek(to: 1.5)
+        #expect(redaction.word(at: CGPoint(x: call.midX, y: call.midY)) == nil)
+    }
+
+    @Test func clickingTheNextWordAlongMakesAPhrase() async throws {
+        model.hiddenText = [HiddenTextEntry(text: "call")]
+        let redaction = await paused(on: try await page())
+        defer { redaction.close() }
+        redaction.click(try word("(512)", in: redaction), in: model)
+        redaction.list(in: model)
+        #expect(model.hiddenText.map(\.text) == ["call", "(512)"])
+
+        // The shorter entry comes off, since clicking put it on.
+        redaction.click(try word("555-0142", in: redaction), in: model)
+        #expect(redaction.clicked.map(\.text) == ["(512) 555-0142"])
+        #expect(model.hiddenText.map(\.text) == ["call"])
+        redaction.list(in: model)
+        #expect(model.hiddenText.map(\.text) == ["call", "(512) 555-0142"])
+
+        // A word that was on the list already stays on it.
+        redaction.click(try word("Call", in: redaction), in: model)
+        redaction.list(in: model)
+        #expect(model.hiddenText.map(\.text) == ["call", "Call (512) 555-0142"])
+
+        // A word on another line starts a phrase of its own.
+        redaction.click(try word("$36.00", in: redaction), in: model)
+        redaction.list(in: model)
+        #expect(redaction.clicked.map(\.text) == ["Call (512) 555-0142", "$36.00"])
+
+        redaction.remove(redaction.clicked[0], in: model)
+        #expect(model.hiddenText.map(\.text) == ["call", "$36.00"])
+    }
+
+    @Test func clickedTextIsFoundAndCoveredWhereItShows() async throws {
+        let clip = try await page()
+        model.items = [.clip(clip)]
+        model.drawRedactions(in: clip)
+        let redaction = try #require(model.redactingClip)
+        redaction.seek(to: 1)
+        await redaction.readWords()
+        redaction.click(try word("(512)", in: redaction), in: model)
+        redaction.click(try word("555-0142", in: redaction), in: model)
+        redaction.list(in: model)
+        let item = try #require(redaction.clicked.first)
+        for _ in 0..<2400 where model.search(for: item, in: redaction) == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let found = try #require(model.search(for: item, in: redaction))
+        #expect(found.places == 1 && found.whereClicked)
+        // Covered in the player from the first frame to the last, not only where it was clicked.
+        let ink = redaction.fraction(item.words.map(\.rect).reduce(CGRect.null) { $0.union($1) })
+        for time in [0, 1, 1.95] {
+            #expect(model.textCovers(in: clip, at: time).contains { $0.contains(ink) }, "at \(time)")
+        }
+        model.closeRedactions()
+    }
+
+    // For text the search can't find, a box that follows it covers it instead.
+    @Test func clickedTextCanBeBoxedInstead() async throws {
+        let clip = try await page()
+        model.items = [.clip(clip)]
+        let redaction = await paused(on: clip)
+        defer { redaction.close() }
+        redaction.click(try word("555-0142", in: redaction), in: model)
+        let item = try #require(redaction.clicked.first)
+        redaction.drawBox(over: item, in: model)
+        let box = try #require(model.boxes(in: clip).first)
+        #expect(redaction.clicked.first?.box == box.id && redaction.selected == box.id)
+        #expect(box.rect == redaction.fraction(item.cover).intersection(CGRect(x: 0, y: 0, width: 1, height: 1)))
+        #expect(box.drawnAt == 1 && model.following[box.id] != nil)
+        model.stopFollowing()
+    }
+}

@@ -17,7 +17,7 @@ private func area(around text: String, at point: NSPoint) -> CGRect {
 
 // A 640×360 white video at 20 frames a second, with each frame's lines of black text drawn at points from the bottom left,
 // and with `header`, a dark bar 40 pixels tall over the top, as a page's header that stays put while the page scrolls.
-private func makeLinesVideo(_ url: URL, frames: Int, header: Bool = false, lines: (Int) -> [(String, NSPoint)]) async throws {
+func makeLinesVideo(_ url: URL, frames: Int, header: Bool = false, lines: (Int) -> [(String, NSPoint)]) async throws {
     let width = 640, height = 360
     let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [

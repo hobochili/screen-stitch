@@ -1,80 +1,8 @@
 @preconcurrency import AVFoundation
 import SwiftUI
 
-// A clip in a player, paused to draw boxes over anything the text search doesn't find. Times are seconds into the clip.
-@MainActor
-@Observable
-final class ClipRedaction: Identifiable {
-    let id = UUID()
-    let clip: Clip
-    let player: AVPlayer
-    private(set) var time = 0.0
-    private(set) var isPlaying = false
-    var selected: UUID?
-    // A frame's length, for stepping one at a time, once the clip's frame rate is known.
-    private(set) var frame = 1.0 / 30
-    @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var statusObservation: NSKeyValueObservation?
-
-    init(clip: Clip) {
-        self.clip = clip
-        player = AVPlayer(url: clip.url)
-        player.actionAtItemEnd = .pause
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated {
-                if time.seconds.isFinite { self?.time = time.seconds }
-            }
-        }
-        statusObservation = player.observe(\.timeControlStatus) { [weak self] player, _ in
-            let playing = player.timeControlStatus != .paused
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.isPlaying = playing } }
-        }
-        Task { [weak self] in
-            guard let track = try? await AVURLAsset(url: clip.url).loadTracks(withMediaType: .video).first,
-                  let rate = try? await track.load(.nominalFrameRate), rate > 0 else { return }
-            self?.frame = 1 / Double(rate)
-        }
-    }
-
-    func togglePlaying() {
-        if isPlaying {
-            player.pause()
-        } else {
-            if time >= clip.duration - frame {
-                seek(to: 0)
-            }
-            player.play()
-        }
-    }
-
-    func pause() {
-        player.pause()
-    }
-
-    // To the exact frame, so a box's start or end set here is the frame on screen.
-    func seek(to seconds: Double) {
-        let seconds = min(max(seconds, 0), clip.duration)
-        time = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-    }
-
-    func step(_ frames: Int) {
-        pause()
-        seek(to: time + Double(frames) * frame)
-    }
-
-    func close() {
-        player.pause()
-        if let timeObserver {
-            player.removeTimeObserver(timeObserver)
-        }
-        timeObserver = nil
-        statusObservation = nil
-    }
-}
-
-// Draw Redactions: drag over the paused video to cover anything, read or not. A new box covers the whole clip until its
-// start or end is moved.
+// Draw Redactions: click a word in the paused video to redact it wherever it shows, or drag over anything to cover it.
+// A new box covers the whole clip until its start or end is moved.
 struct DrawRedactionsSheet: View {
     @Environment(StitchModel.self) private var model
     let redaction: ClipRedaction
@@ -119,10 +47,13 @@ struct DrawRedactionsSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("Pause, then drag over anything to cover it, such as a number the text search misses. A new box covers the whole clip. Move its start and end to where the number shows, and if it moves, have the box follow it.")
+                Text("Pause, then click a word to redact it wherever it shows, and the next word along for a phrase. Drag over anything else to cover it with a box.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if !redaction.clicked.isEmpty {
+                    clickedText(clip: clip)
+                }
                 if !boxes.isEmpty {
                     List(selection: Binding(get: { redaction.selected }, set: { redaction.selected = $0 })) {
                         ForEach(Array(boxes.enumerated()), id: \.element.id) { index, box in
@@ -157,6 +88,71 @@ struct DrawRedactionsSheet: View {
             }
             .padding(16)
             .frame(width: 270)
+        }
+    }
+
+    // Each clicked word or phrase, and what the search made of it.
+    private func clickedText(clip: Clip) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !model.redactsText {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Redact Text is off, so clicked text isn't covered.")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Turn On") { model.redactsText = true }
+                }
+            }
+            ForEach(redaction.clicked) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: "“\(item.text)”")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Button { redaction.remove(item, in: model) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Take it off the Redact Text list")
+                    }
+                    clickedStatus(item, clip: clip)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.callout)
+        .controlSize(.small)
+    }
+
+    @ViewBuilder private func clickedStatus(_ item: ClickedText, clip: Clip) -> some View {
+        if let box = item.box, model.boxes(in: clip).contains(where: { $0.id == box }) {
+            Text("Covered by a box that follows it instead.")
+                .foregroundStyle(.secondary)
+        } else if !item.isListed {
+            Text(item.text.count < 2 ? "Too short to look for. Click the next word too." : "Adding it to the Redact Text list…")
+                .foregroundStyle(.secondary)
+        } else if !model.redactsText {
+            // The warning above says why it isn't covered.
+            EmptyView()
+        } else if let found = model.search(for: item, in: redaction) {
+            if found.whereClicked {
+                Text(found.places == 1 ? "Found in 1 place in this clip" : "Found in \(found.places) places in this clip")
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Not found where you clicked, so it may show.")
+                        .foregroundStyle(.orange)
+                    Button("Draw a Box") { redaction.drawBox(over: item, in: model) }
+                        .help("Cover it with a box that follows it")
+                }
+            }
+        } else if let failure = model.textSearches[clip.url]?.failure {
+            Text(verbatim: "Couldn't look for it. \(failure)")
+                .foregroundStyle(.orange)
+        } else {
+            let progress = model.textSearches[clip.url].map { $0.isBusy ? $0.progress : 0 } ?? 0
+            Text(verbatim: progress > 0 ? "Looking for it… \(Int(progress * 100))%" : "Looking for it…")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -224,23 +220,41 @@ struct DrawRedactionsSheet: View {
     }
 }
 
-// The paused frame and its boxes. A box shows black while it covers the frame on screen and as an outline otherwise.
-// Dragging draws a new one, and clicking one picks it.
+// The paused frame, its boxes, and the text the search covers in it. A box shows black while it covers the frame on
+// screen and as an outline otherwise. Click a word to redact it, drag to draw a box, and click a box to pick it.
 struct RedactionCanvas: View {
     @Environment(StitchModel.self) private var model
     let redaction: ClipRedaction
     @State private var drag: CGRect?
+    // Where the pointer is over the frame, in the shown frame's points.
+    @State private var pointer: CGPoint?
 
     var body: some View {
         let clip = redaction.clip
         GeometryReader { geometry in
             let fit = min(geometry.size.width / CGFloat(max(clip.width, 1)), geometry.size.height / CGFloat(max(clip.height, 1)))
             let size = CGSize(width: (CGFloat(clip.width) * fit).rounded(), height: (CGFloat(clip.height) * fit).rounded())
+            let clickable = clickable(in: size)
             ZStack(alignment: .topLeading) {
                 PlayerLayer(player: redaction.player)
                     .frame(width: size.width, height: size.height)
+                ForEach(Array(model.textCovers(in: clip, at: redaction.time).enumerated()), id: \.offset) { _, cover in
+                    area(cover, in: size)
+                        .fill(Color.black)
+                        .overlay(area(cover, in: size).stroke(.white.opacity(0.35), lineWidth: 1))
+                        .allowsHitTesting(false)
+                }
+                ForEach(redaction.clicked.filter { abs($0.time - redaction.time) < redaction.frame / 2 }) { item in
+                    clickedView(item, in: size)
+                }
                 ForEach(model.boxes(in: clip)) { box in
                     boxView(box, in: size)
+                }
+                if let clickable {
+                    area(clickable, in: size)
+                        .fill(Color.accentColor.opacity(0.18))
+                        .overlay(area(clickable, in: size).stroke(Color.accentColor, lineWidth: 1.5))
+                        .allowsHitTesting(false)
                 }
                 if let drag {
                     Rectangle()
@@ -252,10 +266,37 @@ struct RedactionCanvas: View {
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .overlay(alignment: .bottomLeading) {
+                if redaction.reading != nil, !redaction.isPlaying {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Reading the words…")
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(8)
+                    .allowsHitTesting(false)
+                }
+            }
             // A box that follows something off the edge goes partway past it.
             .clipped()
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 3).onChanged { value in
+            .onContinuousHover { phase in
+                if case let .active(point) = phase { pointer = point } else { pointer = nil }
+            }
+            .pointerStyle(clickable == nil ? nil : .link)
+            .onTapGesture { point in
+                if redaction.isPlaying {
+                    redaction.pause()
+                } else if size.width > 0, size.height > 0,
+                          let word = redaction.word(at: CGPoint(x: point.x / size.width, y: point.y / size.height)) {
+                    redaction.click(word, in: model)
+                }
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 3).onChanged { value in
                 redaction.pause()
                 let start = value.startLocation, end = value.location
                 drag = CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
@@ -271,6 +312,46 @@ struct RedactionCanvas: View {
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .background(Color.black)
+        // Words are read once the frame has stayed on screen a moment, so scrubbing doesn't read every frame it passes.
+        .task(id: redaction.isPlaying ? -1 : redaction.time) {
+            if !redaction.isPlaying {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+            }
+            await redaction.readWords()
+        }
+    }
+
+    // A fraction of the frame as a rectangle in the shown frame.
+    private func area(_ rect: CGRect, in size: CGSize) -> Path {
+        Path(CGRect(x: rect.minX * size.width, y: rect.minY * size.height, width: rect.width * size.width, height: rect.height * size.height))
+    }
+
+    // What a click would redact, as a fraction of the frame. Nil unless the pointer is on a word not clicked yet, and
+    // not on a box.
+    private func clickable(in size: CGSize) -> CGRect? {
+        guard drag == nil, let pointer, size.width > 0, size.height > 0 else { return nil }
+        let point = CGPoint(x: pointer.x / size.width, y: pointer.y / size.height)
+        guard let word = redaction.word(at: point), !redaction.isClicked(word),
+              !model.boxes(in: redaction.clip).contains(where: { $0.rect(at: redaction.time).contains(point) }) else { return nil }
+        return redaction.fraction(redaction.phrase(with: word).words.map(\.cover).reduce(CGRect.null) { $0.union($1) })
+    }
+
+    // Clicked text on the frame it was clicked on: black while it's being looked for, and outlined in orange if the
+    // search didn't find it there. Once found, the search's own box covers it.
+    @ViewBuilder private func clickedView(_ item: ClickedText, in size: CGSize) -> some View {
+        let cover = redaction.fraction(item.cover)
+        let found = model.search(for: item, in: redaction)
+        if found == nil, model.redactsText || !item.isListed {
+            area(cover, in: size)
+                .fill(Color.black)
+                .overlay(area(cover, in: size).stroke(Color.accentColor, lineWidth: 1.5))
+                .allowsHitTesting(false)
+        } else if found?.whereClicked == false, item.box == nil {
+            area(cover, in: size)
+                .stroke(Color.orange, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                .allowsHitTesting(false)
+        }
     }
 
     private func boxView(_ box: DrawnBox, in size: CGSize) -> some View {

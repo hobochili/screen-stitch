@@ -218,13 +218,23 @@ there even when nothing was redacted. Play the video through to check the text r
 
 ### Drawing redactions
 
-For anything the search misses, such as a phone number it can't read, or something that isn't text at all, draw a box
-over it yourself. Click the box icon in a clip's row, or right-click the clip and choose **Draw Redactions…**. The clip
-opens in a player.
+To pick what to redact by pointing at it in the video, click the box icon in a clip's row, or right-click the clip and
+choose **Draw Redactions…**. The clip opens in a player. Find a moment where the thing shows, then pause. Space plays
+and pauses, and ← and → step one frame.
 
-1. Find a moment where the thing shows, then pause. Space plays and pauses, and ← and → step one frame.
-2. Drag over it. The box covers the whole clip to start with, so nothing slips through.
-3. To cover only part of the clip, go to where it first shows and click **Start Here**, then to where it goes and click
+**Click a word** to redact it wherever it shows. Pointing at a word outlines it, and clicking adds it to the Redact Text
+list, as it was read, so the search covers it in every frame and every clip. Click the next word along to make the two
+one phrase. The list beside the player shows each one, and where the search found it is covered in the player too.
+- If the search doesn't find it where you clicked, it's outlined in orange. Click **Draw a Box** to cover it with a box
+  that follows it instead.
+- Clicked text stays on the Redact Text list for later videos too. Click × beside it to take it off.
+- It's covered only while Redact Text is on. If it's off, the list beside the player says so and offers **Turn On**.
+
+**Draw a box** for anything the search misses, such as a phone number it can't read, or something that isn't text at
+all.
+
+1. Drag over it. The box covers the whole clip to start with, so nothing slips through.
+2. To cover only part of the clip, go to where it first shows and click **Start Here**, then to where it goes and click
    **End Here**. You can also drag the ends of the box's bar under the timeline. **Whole Clip** puts it back.
 
 A box is black while it covers the frame on screen, and a dashed outline when it doesn't. Click one to pick it, and

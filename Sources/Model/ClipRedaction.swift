@@ -1,0 +1,228 @@
+@preconcurrency import AVFoundation
+import Foundation
+
+// Words clicked together in the Draw Redactions player, which go on the Redact Text list as one entry.
+struct ClickedText: Identifiable {
+    let id = UUID()
+    // Left to right, in pixels of the frame they were read in.
+    var words: [Screenshot.Word]
+    // When that frame shows.
+    var time: Double
+    // Whether it's on the list yet. It goes on a moment after the last click, so a phrase clicked a word at a time is
+    // looked for once.
+    var isListed = false
+    // Whether clicking put it on the list, rather than finding it there, so it comes off again when it joins a phrase.
+    var isNew = false
+    // The box drawn over it instead, when the search didn't find it where it was clicked.
+    var box: UUID?
+
+    var text: String { words.map(\.text).joined(separator: " ") }
+    var cover: CGRect { words.map(\.cover).reduce(CGRect.null) { $0.union($1) } }
+}
+
+// A clip in a player, paused to click words or draw boxes over anything to redact. Times are seconds into the clip.
+@MainActor
+@Observable
+final class ClipRedaction: Identifiable {
+    let id = UUID()
+    let clip: Clip
+    let player: AVPlayer
+    private(set) var time = 0.0
+    private(set) var isPlaying = false
+    var selected: UUID?
+    // A frame's length, for stepping one at a time, once the clip's frame rate is known.
+    private(set) var frame = 1.0 / 30
+    // The words in the paused frame, in its pixels, and the time of the frame they were read in.
+    private(set) var words: [Screenshot.Word] = []
+    private(set) var wordsTime: Double?
+    private(set) var frameSize = CGSize.zero
+    // The time of the frame whose words are being read.
+    private(set) var reading: Double?
+    private(set) var clicked: [ClickedText] = []
+    @ObservationIgnored private var listing: Task<Void, Never>?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+
+    init(clip: Clip) {
+        self.clip = clip
+        player = AVPlayer(url: clip.url)
+        player.actionAtItemEnd = .pause
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                if time.seconds.isFinite { self?.time = time.seconds }
+            }
+        }
+        statusObservation = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            let playing = player.timeControlStatus != .paused
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.isPlaying = playing } }
+        }
+        Task { [weak self] in
+            guard let track = try? await AVURLAsset(url: clip.url).loadTracks(withMediaType: .video).first,
+                  let rate = try? await track.load(.nominalFrameRate), rate > 0 else { return }
+            self?.frame = 1 / Double(rate)
+        }
+    }
+
+    func togglePlaying() {
+        if isPlaying {
+            player.pause()
+        } else {
+            if time >= clip.duration - frame {
+                seek(to: 0)
+            }
+            player.play()
+        }
+    }
+
+    func pause() {
+        player.pause()
+    }
+
+    // To the exact frame, so a box's start or end set here is the frame on screen.
+    func seek(to seconds: Double) {
+        let seconds = min(max(seconds, 0), clip.duration)
+        time = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func step(_ frames: Int) {
+        pause()
+        seek(to: time + Double(frames) * frame)
+    }
+
+    func close() {
+        listing?.cancel()
+        player.pause()
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+        timeObserver = nil
+        statusObservation = nil
+    }
+
+    // Reads the words in the frame on screen, unless they're read already. A newer frame's reading takes over.
+    func readWords() async {
+        let time = time
+        guard !isPlaying, wordsTime != time else {
+            reading = nil
+            return
+        }
+        reading = time
+        let read = try? await Self.words(in: clip.url, at: time)
+        guard !Task.isCancelled, self.time == time else { return }
+        reading = nil
+        words = read?.words ?? []
+        frameSize = read?.size ?? .zero
+        wordsTime = time
+    }
+
+    nonisolated static func words(in url: URL, at time: Double) async throws -> (words: [Screenshot.Word], size: CGSize) {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
+        try Task.checkCancellation()
+        return (try await Screenshot.reading { try Screenshot.words(in: image) }, CGSize(width: image.width, height: image.height))
+    }
+
+    // The word under a point given as a fraction of the frame, while the frame on screen is the one its words were
+    // read in.
+    func word(at point: CGPoint) -> Screenshot.Word? {
+        guard !isPlaying, wordsTime == time else { return nil }
+        let pixel = CGPoint(x: point.x * frameSize.width, y: point.y * frameSize.height)
+        return words.first { $0.cover.contains(pixel) }
+    }
+
+    // A rectangle in the frame's pixels as a fraction of the frame.
+    func fraction(_ rect: CGRect) -> CGRect {
+        guard frameSize.width > 0, frameSize.height > 0 else { return .null }
+        return CGRect(x: rect.minX / frameSize.width, y: rect.minY / frameSize.height, width: rect.width / frameSize.width,
+                      height: rect.height / frameSize.height)
+    }
+
+    func isClicked(_ word: Screenshot.Word) -> Bool {
+        clicked.contains { $0.time == wordsTime && $0.words.contains(word) }
+    }
+
+    // What clicking the word makes: it and any phrase clicked on this frame that ends or starts right beside it.
+    func phrase(with word: Screenshot.Word) -> (words: [Screenshot.Word], joins: [ClickedText]) {
+        let here = clicked.filter { $0.time == wordsTime }
+        let left = here.first { $0.words.last.map { Screenshot.follows(word, $0, among: words) } ?? false }
+        let right = here.first { $0.id != left?.id && ($0.words.first.map { Screenshot.follows($0, word, among: words) } ?? false) }
+        return ((left?.words ?? []) + [word] + (right?.words ?? []), [left, right].compactMap { $0 })
+    }
+
+    func click(_ word: Screenshot.Word, in model: StitchModel) {
+        guard let time = wordsTime, !isClicked(word) else { return }
+        let (phrase, joins) = phrase(with: word)
+        for join in joins where join.isListed && join.isNew {
+            model.removeHiddenText(join.text)
+        }
+        clicked.removeAll { item in joins.contains { $0.id == item.id } }
+        clicked.append(ClickedText(words: phrase, time: time))
+        listing?.cancel()
+        listing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            self?.list(in: model)
+        }
+    }
+
+    // Puts what's been clicked on the Redact Text list. A single letter waits for the next word, being too short to
+    // look for.
+    func list(in model: StitchModel) {
+        listing?.cancel()
+        listing = nil
+        for index in clicked.indices where !clicked[index].isListed && clicked[index].text.count >= 2 {
+            let text = clicked[index].text
+            clicked[index].isNew = !model.hiddenText.contains { $0.text.caseInsensitiveCompare(text) == .orderedSame }
+            model.addHiddenText(text)
+            clicked[index].isListed = true
+        }
+    }
+
+    // Takes it off the Redact Text list, however it got there.
+    func remove(_ item: ClickedText, in model: StitchModel) {
+        if item.isListed {
+            model.removeHiddenText(item.text)
+        }
+        clicked.removeAll { $0.id == item.id }
+    }
+
+    // Covers it with a box that follows it, for text the search didn't find where it was clicked.
+    func drawBox(over item: ClickedText, in model: StitchModel) {
+        guard let index = clicked.firstIndex(where: { $0.id == item.id }),
+              let id = model.drawBox(fraction(item.cover), in: clip, at: item.time) else { return }
+        clicked[index].box = id
+        selected = id
+        model.follow(id, in: clip)
+    }
+}
+
+extension StitchModel {
+    // Where the search covers the checked text in the clip at `time`, roughly as the saved video will, as fractions of
+    // the frame. The saved video also takes off a held box once its text has gone.
+    func textCovers(in clip: Clip, at time: Double) -> [CGRect] {
+        guard let search = textSearches[clip.url], clip.width > 0, clip.height > 0 else { return [] }
+        let width = Double(clip.width), height = Double(clip.height)
+        return activeHiddenText.flatMap { text in
+            (search.found[text] ?? []).compactMap { track -> CGRect? in
+                guard let box = track.span(at: time) ?? track.box(at: time) else { return nil }
+                let rect = TextCover.rect(for: box, characters: text.count, width: width, height: height)
+                return CGRect(x: rect.minX / width, y: rect.minY / height, width: rect.width / width, height: rect.height / height)
+            }
+        }
+    }
+
+    // What the search made of clicked text in its clip: nil while it's still to be looked for, and otherwise how many
+    // places it was found in, and whether one of them is where it was clicked.
+    func search(for item: ClickedText, in redaction: ClipRedaction) -> (places: Int, whereClicked: Bool)? {
+        guard item.isListed, let tracks = textSearches[redaction.clip.url]?.found[item.text] else { return nil }
+        let clicked = redaction.fraction(item.cover)
+        let whereClicked = tracks.contains { track in
+            (track.span(at: item.time) ?? track.box(at: item.time))?.intersects(clicked) ?? false
+        }
+        return (Self.places(of: tracks, duration: redaction.clip.duration).count, whereClicked)
+    }
+}

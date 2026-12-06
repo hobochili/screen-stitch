@@ -373,7 +373,9 @@ extension StitchModel {
             wanted += export.clips.map { ($0, export.texts) }
         }
         if !activeHiddenText.isEmpty {
-            wanted += clips.map { ($0, activeHiddenText) }
+            // The clip open in Draw Redactions first, so text clicked there is found soon.
+            let open = clips.filter { $0.url == redactingClip?.clip.url }
+            wanted += (open + clips.filter { $0.url != redactingClip?.clip.url }).map { ($0, activeHiddenText) }
         }
         let urls = Set(wanted.map(\.clip.url))
         for (url, search) in textSearches where search.isBusy && !urls.contains(url) {

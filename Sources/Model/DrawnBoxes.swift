@@ -156,6 +156,7 @@ extension StitchModel {
 
     func closeRedactions() {
         stopFollowing()
+        redactingClip?.list(in: self)
         redactingClip?.close()
         redactingClip = nil
     }
