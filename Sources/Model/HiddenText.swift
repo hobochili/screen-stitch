@@ -21,12 +21,20 @@ struct HiddenPlace: Codable, Hashable {
     // Videos saved by older versions have neither.
     var at: Double?
     var box: CGRect?
+    // A box drawn by hand, named "Box 1" and so on in its clip, rather than text the search found.
+    var drawn: Bool?
 }
 
 // What a saved video hid and where, so it can be checked later.
 struct HiddenRecord: Codable, Equatable {
     var texts: [String]
     var places: [HiddenPlace]
+
+    var isEmpty: Bool { texts.isEmpty && places.isEmpty }
+    var textPlaces: [HiddenPlace] { places.filter { $0.drawn != true } }
+    var drawnPlaces: [HiddenPlace] { places.filter { $0.drawn == true } }
+    // Text it was to redact but didn't find.
+    var missing: [String] { texts.filter { text in !textPlaces.contains { $0.text == text } } }
 }
 
 // What the footer says beside Redact Text, in parts, so a long search state is cut short before the names.
@@ -560,10 +568,10 @@ extension StitchModel {
     // What the Edit menu's Check Redactions… opens: the newest saved video that redacts anything, in the mode showing.
     var newestRedactionCheck: (() -> Void)? {
         if mode == .single {
-            guard let export = singleExport, case .done = export.status, export.record?.texts.isEmpty == false else { return nil }
+            guard let export = singleExport, case .done = export.status, export.record?.isEmpty == false else { return nil }
             return { [weak self] in self?.checkHiddenText(in: export) }
         }
-        guard let video = savedVideos.first(where: { hiddenRecord(for: $0)?.texts.isEmpty == false }) else { return nil }
+        guard let video = savedVideos.first(where: { hiddenRecord(for: $0)?.isEmpty == false }) else { return nil }
         return { [weak self] in self?.checkHiddenText(in: video) }
     }
 
@@ -583,24 +591,30 @@ extension StitchModel {
     }
 
     static func hiddenSummary(of record: HiddenRecord) -> String? {
-        guard !record.texts.isEmpty else { return nil }
-        let found = record.texts.filter { text in record.places.contains { $0.text == text } }
-        let missing = record.texts.filter { !found.contains($0) }
+        guard !record.isEmpty else { return nil }
+        let missing = record.missing
+        let found = record.texts.filter { !missing.contains($0) }
         let missingNames = missing.formatted(.list(type: .and))
-        let notFound = missing.count == 1 ? "\(missingNames) wasn't found." : "\(missingNames) weren't found."
-        guard !found.isEmpty else { return "Nothing was redacted. " + notFound }
-        let count = record.places.count
-        var summary = "\(found.formatted(.list(type: .and))) redacted in \(count == 1 ? "1 place" : "\(count) places")."
-        if !missing.isEmpty {
-            summary += " " + notFound
+        let notFound = missing.isEmpty ? nil : missing.count == 1 ? "\(missingNames) wasn't found." : "\(missingNames) weren't found."
+        let count = record.textPlaces.count, boxes = record.drawnPlaces.count
+        guard !found.isEmpty || boxes > 0 else { return ["Nothing was redacted.", notFound].compactMap { $0 }.joined(separator: " ") }
+        var parts: [String] = []
+        if !found.isEmpty {
+            parts.append("\(found.formatted(.list(type: .and))) redacted in \(count == 1 ? "1 place" : "\(count) places").")
         }
-        return summary + (count == 1 ? " Check it before you share." : " Check them before you share.")
+        if boxes > 0 {
+            parts.append(boxes == 1 ? "1 box drawn by hand." : "\(boxes) boxes drawn by hand.")
+        }
+        if let notFound {
+            parts.append(notFound)
+        }
+        parts.append(count + boxes == 1 ? "Check it before you share." : "Check them before you share.")
+        return parts.joined(separator: " ")
     }
 
     // Text the saved video was to redact but wasn't found in it.
     func missingTexts(for video: URL) -> [String] {
-        guard let record = hiddenRecord(for: video) else { return [] }
-        return record.texts.filter { text in !record.places.contains { $0.text == text } }
+        hiddenRecord(for: video)?.missing ?? []
     }
 
     // What the saved video's not-found text means.
@@ -635,8 +649,9 @@ extension StitchModel {
         return (short + (added.count == 1 ? " Combine again to redact it." : " Combine again to redact them."), short)
     }
 
-    // Where each clip's tracks land in the combined video, given the clips and title cards before it.
-    func hiddenRecord(items: [SessionItem], texts: [String], tracks: [UUID: [TextTrack]], size: OutputSize) -> HiddenRecord {
+    // Where each clip's tracks and drawn boxes land in the combined video, given the clips and title cards before it.
+    func hiddenRecord(items: [SessionItem], texts: [String], tracks: [UUID: [TextTrack]], boxes: [UUID: [DrawnBox]] = [:],
+                      size: OutputSize) -> HiddenRecord {
         var places: [HiddenPlace] = []
         var offset = 0.0
         var number = 0
@@ -659,6 +674,17 @@ extension StitchModel {
                         places.append(HiddenPlace(start: offset + range.lowerBound, end: offset + range.upperBound, text: text, clip: number,
                                                   at: offset + first.time, box: box))
                     }
+                }
+                for (index, drawn) in (boxes[clip.id] ?? []).enumerated() {
+                    let start = max(drawn.start, 0), end = min(drawn.end, clip.duration)
+                    guard start <= end else { continue }
+                    // Shown on the frame it was drawn on, or the nearest one it covers if its ends were moved past that.
+                    let at = min(max(drawn.drawnAt ?? start, start), end)
+                    let rect = drawn.rect(at: at)
+                    let box = CGRect(x: (left + rect.minX * clipWidth) / Double(width), y: (top + rect.minY * clipHeight) / Double(height),
+                                     width: rect.width * clipWidth / Double(width), height: rect.height * clipHeight / Double(height))
+                    places.append(HiddenPlace(start: offset + start, end: offset + end, text: "Box \(index + 1)", clip: number,
+                                              at: offset + at, box: box, drawn: true))
                 }
                 offset += clip.duration
             case let .card(card):

@@ -122,7 +122,7 @@ struct HiddenTextEntryRow: View {
     }
 }
 
-// Check Redactions: the saved video, with every place text was covered, to play through before sharing.
+// Check Redactions: the saved video, with every place text was covered or a box drawn, to play through before sharing.
 struct HiddenTextReviewSheet: View {
     @Environment(StitchModel.self) private var model
     let review: HiddenTextReview
@@ -130,7 +130,7 @@ struct HiddenTextReviewSheet: View {
     var body: some View {
         @Bindable var review = review
         let places = review.places
-        let missing = review.record.texts.filter { text in !places.contains { $0.text == text } }
+        let missing = review.record.missing
         let count: String = places.isEmpty ? "Nothing was redacted" : places.count == 1 ? "Redacted in 1 place" : "Redacted in \(places.count) places"
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -178,7 +178,7 @@ struct HiddenTextReviewSheet: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 3))
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: place.text)
+                                    Text(verbatim: place.drawn == true ? "\(place.text), drawn by hand" : place.text)
                                         .lineLimit(1)
                                     Text(verbatim: "Clip \(place.clip) · \(formatDuration(place.start))–\(formatDuration(place.end))")
                                         .font(.caption)
@@ -227,7 +227,7 @@ struct HiddenTextReviewSheet: View {
             }
             .padding()
         }
-        .frame(width: 920, height: 600)
+        .frame(minWidth: 920, minHeight: 600)
     }
 }
 

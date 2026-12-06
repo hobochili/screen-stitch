@@ -199,7 +199,7 @@ struct SingleVideoCard: View {
                             .buttonStyle(.borderedProminent)
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([export.output]) }
                         Button("Open") { NSWorkspace.shared.open(export.output) }
-                        if export.record?.texts.isEmpty == false {
+                        if export.record?.isEmpty == false {
                             Button("Check Redactions…") { model.checkHiddenText(in: export) }
                         }
                         Button { model.trashRecent(export.output) } label: {

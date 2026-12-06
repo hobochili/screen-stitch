@@ -523,6 +523,12 @@ import Vision
         #expect(model.hiddenSummary(for: video) == "9611 redacted in 2 places. 9820 wasn't found. Check them before you share.")
         model.hiddenRecords[video] = HiddenRecord(texts: ["9611", "9820"], places: [])
         #expect(model.hiddenSummary(for: video) == "Nothing was redacted. 9611 and 9820 weren't found.")
+        // Boxes drawn by hand are counted apart from found text, and a box named like the text doesn't count as finding it.
+        let box = HiddenPlace(start: 1, end: 2, text: "9820", clip: 1, drawn: true)
+        model.hiddenRecords[video] = HiddenRecord(texts: ["9611", "9820"], places: [place, place, box])
+        #expect(model.hiddenSummary(for: video) == "9611 redacted in 2 places. 1 box drawn by hand. 9820 wasn't found. Check them before you share.")
+        model.hiddenRecords[video] = HiddenRecord(texts: [], places: [box, box])
+        #expect(model.hiddenSummary(for: video) == "2 boxes drawn by hand. Check them before you share.")
     }
 
     @Test func eachLineIsItsOwnEntryAndShortOnesAreRefused() {
@@ -633,6 +639,17 @@ import Vision
         #expect(record.places.map(\.at) == [1, 5])
         #expect(record.places[0].box == box)
         #expect(record.places[1].box == CGRect(x: 0.35, y: 0.45, width: 0.1, height: 0.05))
+
+        // A drawn box is shown on the frame it was drawn on, where a following box was then, kept within its stretch.
+        var drawn = DrawnBox(rect: box, start: 0.5, end: 3, drawnAt: 2)
+        drawn.path = [.init(time: 0, x: 0.2, y: 0.4), .init(time: 1.5, x: 0.6, y: 0.2)]
+        var early = DrawnBox(rect: box, start: 2.5, end: 9, drawnAt: 1)
+        early.path = nil
+        let boxed = model.hiddenRecord(items: [.clip(big), .clip(small)], texts: [], tracks: [:], boxes: [small.id: [drawn, early]], size: .original)
+        #expect(boxed.places.map(\.text) == ["Box 1", "Box 2"] && boxed.places.allSatisfy { $0.drawn == true })
+        #expect(boxed.places.map(\.at) == [6, 6.5] && boxed.places.map(\.end) == [7, 8])
+        #expect(boxed.places[0].box == CGRect(x: 0.55, y: 0.35, width: 0.1, height: 0.05))
+        #expect(boxed.places[1].box == CGRect(x: 0.35, y: 0.45, width: 0.1, height: 0.05))
     }
 }
 

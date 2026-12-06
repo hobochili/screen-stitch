@@ -198,7 +198,9 @@ again first. If it still fails, combining stops and the message says to combine 
 for example because it's rotated, the message says to remove it from the list.
 
 Before you share the video, click **Check Redactions…** beside **Saved** in the bottom bar. It's also in the Edit menu,
-and on the video's right-click menu in [**Ready to Attach**](#ready-to-attach). A sheet shows the saved video and lists every spot where text was redacted, each with a picture of its box. Click one, or
+and on the video's right-click menu in [**Ready to Attach**](#ready-to-attach). A sheet, nearly as big as the window,
+shows the saved video and lists every spot where text was redacted, and every box you drew, each with a picture of its
+box. Click one, or
 use the arrows, and the video stops on the moment the text first shows, with that box outlined in yellow. Check the box
 covers the text, then press play to watch it through. If you can still read something, click **Still see something?**,
 then **Redact More Text…**, add the text the way it appears, and combine again. That searches every clip for the new
@@ -219,8 +221,11 @@ there even when nothing was redacted. Play the video through to check the text r
 ### Drawing redactions
 
 To pick what to redact by pointing at it in the video, click the box icon in a clip's row, or right-click the clip and
-choose **Draw Redactions…**. The clip opens in a player. Find a moment where the thing shows, then pause. Space plays
-and pauses, and ← and → step one frame.
+choose **Draw Redactions…**. The clip opens in a player nearly as big as the window. Find a moment where the thing
+shows, then pause. Space plays and pauses, and ← and → step one frame.
+
+While it's paused, a round magnifying glass follows the pointer, so small print is easy to read and click. Its cross is
+where a click lands. To turn it off or on, click the magnifying glass beside the timeline, or press M.
 
 **Click a word** to redact it wherever it shows. Pointing at a word outlines it, and clicking adds it to the Redact Text
 list, as it was read, so the search covers it in every frame and every clip. Click the next word along to make the two
@@ -239,8 +244,8 @@ all.
 
 A box is black while it covers the frame on screen, and a dashed outline when it doesn't. Click one to pick it, and
 **Delete** (or ⌫) removes it. The clip's row shows how many boxes it has. They're burned into the video you save, as
-found text is, and kept with the session. **Check Redactions…** doesn't list them yet, so play the saved video through
-to check them.
+found text is, and kept with the session. **Check Redactions…** lists them as "Box 1, drawn by hand" and so on, each
+shown on the frame you drew it on.
 
 If the thing moves, as when a page scrolls, pick its box and turn on **Follow it as it moves**. Screen Stitch finds it in
 every frame, starting from the one you drew the box on, and the box moves with it, even off the edge of the frame.
@@ -278,7 +283,7 @@ bottom bar names it. Remove it from the list, or add it again from where it is n
 
 When it's done, the bottom bar says **Saved** with the video's name and its size compared with the clips, and the video
 joins [**Ready to Attach**](#ready-to-attach), where you can drag it into Mail, Messages, a form or any other app that
-takes files, or right-click it for **Open**, **Show in Finder** and **Share**. If it redacts text, **Check Redactions…**
+takes files, or right-click it for **Open**, **Show in Finder** and **Share**. If it redacts anything, **Check Redactions…**
 is beside **Saved**, in blue until you've checked. You can drag the name out too. The bar goes back to the session's
 summary once you change the list.
 
@@ -373,7 +378,7 @@ both modes. It's there to drag into a web form, an email or a message.
 - Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
   or ⇧-click to pick more, then drag any picked file to take them all.
 - Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**,
-  and **Check Redactions…** for a video that redacts text.
+  and **Check Redactions…** for a video that redacts text or has boxes drawn on it.
   **Copy** copies a lone screenshot as a picture too, for pages that take a paste.
 - **Show in Finder** shows them all, or just the picked ones.
 

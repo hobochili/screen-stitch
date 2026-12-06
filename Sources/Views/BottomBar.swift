@@ -228,7 +228,7 @@ struct SavedVideoLine: View {
 
     var body: some View {
         if let video = model.newsVideo {
-            let redacts = model.hiddenRecord(for: video)?.texts.isEmpty == false
+            let redacts = model.hiddenRecord(for: video)?.isEmpty == false
             HStack(spacing: 8) {
                 if let stale = model.staleNote(for: video) {
                     Image(systemName: "exclamationmark.triangle.fill")

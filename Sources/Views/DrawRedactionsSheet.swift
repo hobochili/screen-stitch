@@ -13,7 +13,7 @@ struct DrawRedactionsSheet: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 RedactionCanvas(redaction: redaction)
-                    .frame(minWidth: 560, minHeight: 340)
+                    .frame(minWidth: 400, minHeight: 300)
                 Divider()
                 HStack(spacing: 10) {
                     Button { redaction.step(-1) } label: { Image(systemName: "backward.frame.fill") }
@@ -33,6 +33,12 @@ struct DrawRedactionsSheet: View {
                         .foregroundStyle(.secondary)
                         .fixedSize()
                     RedactionTimeline(redaction: redaction, boxes: boxes)
+                    Toggle(isOn: Binding(get: { model.magnifiesRedactions }, set: { model.magnifiesRedactions = $0 })) {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .toggleStyle(.button)
+                    .keyboardShortcut("m", modifiers: [])
+                    .help(model.magnifiesRedactions ? "Stop magnifying under the pointer (M)" : "Magnify the frame under the pointer while paused (M)")
                 }
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 14)
@@ -235,35 +241,11 @@ struct RedactionCanvas: View {
             let fit = min(geometry.size.width / CGFloat(max(clip.width, 1)), geometry.size.height / CGFloat(max(clip.height, 1)))
             let size = CGSize(width: (CGFloat(clip.width) * fit).rounded(), height: (CGFloat(clip.height) * fit).rounded())
             let clickable = clickable(in: size)
+            let magnified = model.magnifiesRedactions && !redaction.isPlaying ? pointer : nil
             ZStack(alignment: .topLeading) {
                 PlayerLayer(player: redaction.player)
                     .frame(width: size.width, height: size.height)
-                ForEach(Array(model.textCovers(in: clip, at: redaction.time).enumerated()), id: \.offset) { _, cover in
-                    area(cover, in: size)
-                        .fill(Color.black)
-                        .overlay(area(cover, in: size).stroke(.white.opacity(0.35), lineWidth: 1))
-                        .allowsHitTesting(false)
-                }
-                ForEach(redaction.clicked.filter { abs($0.time - redaction.time) < redaction.frame / 2 }) { item in
-                    clickedView(item, in: size)
-                }
-                ForEach(model.boxes(in: clip)) { box in
-                    boxView(box, in: size)
-                }
-                if let clickable {
-                    area(clickable, in: size)
-                        .fill(Color.accentColor.opacity(0.18))
-                        .overlay(area(clickable, in: size).stroke(Color.accentColor, lineWidth: 1.5))
-                        .allowsHitTesting(false)
-                }
-                if let drag {
-                    Rectangle()
-                        .fill(.black.opacity(0.6))
-                        .overlay(Rectangle().strokeBorder(.white, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                        .frame(width: drag.width, height: drag.height)
-                        .offset(x: drag.minX, y: drag.minY)
-                        .allowsHitTesting(false)
-                }
+                layers(in: size, scale: 1, clickable: clickable)
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .overlay(alignment: .bottomLeading) {
@@ -283,10 +265,17 @@ struct RedactionCanvas: View {
             }
             // A box that follows something off the edge goes partway past it.
             .clipped()
+            .overlay(alignment: .topLeading) {
+                if let magnified {
+                    magnifier(at: magnified, size: size, clickable: clickable)
+                }
+            }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 if case let .active(point) = phase { pointer = point } else { pointer = nil }
             }
+            // The magnifier's cross marks where a click lands, and the pointer would hide what's under it.
+            .pointerVisibility(magnified == nil ? .automatic : .hidden)
             .pointerStyle(clickable == nil ? nil : .link)
             .onTapGesture { point in
                 if redaction.isPlaying {
@@ -320,6 +309,69 @@ struct RedactionCanvas: View {
             }
             await redaction.readWords()
         }
+    }
+
+    // The text covers, clicked text, boxes, what a click would redact and the box being dragged, over the frame shown at
+    // `size`. The drag is in the canvas's points, so it's scaled to fit.
+    private func layers(in size: CGSize, scale: CGFloat, clickable: CGRect?) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(model.textCovers(in: redaction.clip, at: redaction.time).enumerated()), id: \.offset) { _, cover in
+                area(cover, in: size)
+                    .fill(Color.black)
+                    .overlay(area(cover, in: size).stroke(.white.opacity(0.35), lineWidth: 1))
+                    .allowsHitTesting(false)
+            }
+            ForEach(redaction.clicked.filter { abs($0.time - redaction.time) < redaction.frame / 2 }) { item in
+                clickedView(item, in: size)
+            }
+            ForEach(model.boxes(in: redaction.clip)) { box in
+                boxView(box, in: size)
+            }
+            if let clickable {
+                area(clickable, in: size)
+                    .fill(Color.accentColor.opacity(0.18))
+                    .overlay(area(clickable, in: size).stroke(Color.accentColor, lineWidth: 1.5))
+                    .allowsHitTesting(false)
+            }
+            if let drag {
+                Rectangle()
+                    .fill(.black.opacity(0.6))
+                    .overlay(Rectangle().strokeBorder(.white, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .frame(width: drag.width * scale, height: drag.height * scale)
+                    .offset(x: drag.minX * scale, y: drag.minY * scale)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    private static let lens: CGFloat = 220
+    private static let zoom: CGFloat = 3
+
+    // A round glass over the pointer showing the frame under it bigger, with everything drawn over it. It takes no
+    // clicks, so a click goes to the word at its middle.
+    private func magnifier(at pointer: CGPoint, size: CGSize, clickable: CGRect?) -> some View {
+        let zoomed = CGSize(width: size.width * Self.zoom, height: size.height * Self.zoom)
+        let origin = CGPoint(x: Self.lens / 2 - pointer.x * Self.zoom, y: Self.lens / 2 - pointer.y * Self.zoom)
+        return ZStack(alignment: .topLeading) {
+            MagnifiedPlayer(player: redaction.player, frame: CGRect(origin: origin, size: zoomed))
+                .frame(width: Self.lens, height: Self.lens)
+            layers(in: zoomed, scale: Self.zoom, clickable: clickable)
+                .offset(x: origin.x, y: origin.y)
+            Crosshair()
+                .stroke(.white, lineWidth: 3)
+                .overlay(Crosshair().stroke(.black.opacity(0.8), lineWidth: 1))
+                .frame(width: 18, height: 18)
+                .offset(x: Self.lens / 2 - 9, y: Self.lens / 2 - 9)
+        }
+        .frame(width: Self.lens, height: Self.lens, alignment: .topLeading)
+        .background(Color.black)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 3))
+        .overlay(Circle().strokeBorder(.black.opacity(0.3), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        .allowsHitTesting(false)
+        .offset(x: pointer.x - Self.lens / 2, y: pointer.y - Self.lens / 2)
     }
 
     // A fraction of the frame as a rectangle in the shown frame.
@@ -449,6 +501,69 @@ struct RedactionTimeline: View {
                 change(seconds)
                 redaction.seek(to: seconds)
             })
+    }
+}
+
+// Where a click lands, as a cross with a gap in the middle for what's under it.
+struct Crosshair: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let gap = rect.width / 4
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.midY - gap))
+        path.move(to: CGPoint(x: rect.midX, y: rect.midY + gap))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.midX - gap, y: rect.midY))
+        path.move(to: CGPoint(x: rect.midX + gap, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
+    }
+}
+
+// The player's picture again, at `frame` within a view that shows only its own bounds, for the magnifier. A player
+// can show in several layers at once.
+struct MagnifiedPlayer: NSViewRepresentable {
+    let player: AVPlayer
+    let frame: CGRect
+
+    final class View: NSView {
+        let playerLayer = AVPlayerLayer()
+        var shown = CGRect.zero {
+            didSet { needsLayout = true }
+        }
+
+        override var isFlipped: Bool { true }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.masksToBounds = true
+            playerLayer.videoGravity = .resize
+            layer?.addSublayer(playerLayer)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            // A flipped view's layer counts from the top, as `shown` does.
+            playerLayer.frame = shown
+            CATransaction.commit()
+        }
+    }
+
+    func makeNSView(context: Context) -> View {
+        let view = View()
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateNSView(_ view: View, context: Context) {
+        view.playerLayer.player = player
+        view.shown = frame
     }
 }
 

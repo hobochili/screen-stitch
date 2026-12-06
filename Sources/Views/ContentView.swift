@@ -3,6 +3,7 @@ import SwiftUI
 // Command Line Tools lack the SwiftUIMacros plugin, so view state lives on the model instead of @State.
 struct ContentView: View {
     @Environment(StitchModel.self) private var model
+    @State private var windowSize = CGSize(width: 1100, height: 760)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,6 +53,7 @@ struct ContentView: View {
             .animation(.snappy, value: tray)
         }
         .frame(minWidth: 720, minHeight: 560)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .overlay {
             if model.mode == .stitch, model.isProbing {
                 ProgressView("Reading clips…")
@@ -85,7 +87,9 @@ struct ContentView: View {
                 .environment(model)
         }
         .sheet(item: Binding(get: { model.redactingClip }, set: { if $0 == nil { model.closeRedactions() } })) { redaction in
+            // Nearly as big as the window, since small print needs room to click and box.
             DrawRedactionsSheet(redaction: redaction)
+                .frame(width: max(windowSize.width - 60, 700), height: max(windowSize.height - 60, 500))
                 .environment(model)
         }
         .sheet(isPresented: Binding(get: { model.showsHideTextList }, set: { model.showsHideTextList = $0 })) {
@@ -99,6 +103,7 @@ struct ContentView: View {
             }
         }) { review in
             HiddenTextReviewSheet(review: review)
+                .frame(width: max(windowSize.width - 60, 920), height: max(windowSize.height - 60, 600))
                 .environment(model)
         }
         .overlay {

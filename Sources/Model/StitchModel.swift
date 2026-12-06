@@ -146,6 +146,10 @@ final class StitchModel {
     var isDropTargeted = false
     var watchFolder: URL?
     var thumbnails: [UUID: NSImage] = [:]
+    // Whether Draw Redactions magnifies the paused frame under the pointer.
+    var magnifiesRedactions = StitchModel.defaults.object(forKey: "magnifiesRedactions") as? Bool ?? true {
+        didSet { StitchModel.defaults.set(magnifiesRedactions, forKey: "magnifiesRedactions") }
+    }
     var showsSlate = StitchModel.defaults.object(forKey: "showsSlate") as? Bool ?? true {
         didSet { StitchModel.defaults.set(showsSlate, forKey: "showsSlate") }
     }
@@ -1455,7 +1459,7 @@ final class StitchModel {
                     }
                     if !found.isEmpty { tracks[clip.id] = found }
                 }
-                export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, size: export.size)
+                export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, boxes: export.boxes, size: export.size)
 
                 let covering = clips.filter { tracks[$0.id] != nil || export.boxes[$0.id] != nil }
                 let coverTotal = max(covering.reduce(0) { $0 + $1.duration }, 0.001)
