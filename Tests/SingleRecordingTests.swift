@@ -14,6 +14,8 @@ import Testing
         model = StitchModel(capture: source, overlays: overlays)
         model.useGlobalShortcuts = false
         model.recordingsFolder = folder.url
+        // Its own, since suites running alongside point the shared setting at folders of PNGs.
+        model.screenshotsFolder = folder.url.appendingPathComponent("Screenshots")
         model.mode = .single
         model.keepsOriginals = false
         // Other suites' models read these settings, so only this model keeps them.
