@@ -42,6 +42,13 @@ import Testing
         #expect(update?.changes == nil)
     }
 
+    // Builds that count commits keep the hash in a key of its own. Older ones had it as the build number.
+    @Test func theCommitComesFromItsOwnKeyOrTheBuildNumber() {
+        #expect(Update.commit(in: ["CFBundleVersion": "56", "ScreenStitchCommit": "cccccccccc"]) == "cccccccccc")
+        #expect(Update.commit(in: ["CFBundleVersion": "ccccccc"]) == "ccccccc")
+        #expect(Update.commit(in: nil) == nil)
+    }
+
     @Test func aLongListIsCutShort() {
         let lines = (1...12).map { "\(String(repeating: "\($0 % 10)", count: 40)) Change \($0)" } + ["eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee Running"]
         let update = Update(running: "eeeeeee", installed: "1111111", changeList: lines.joined(separator: "\n"))

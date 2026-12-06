@@ -1,6 +1,7 @@
 # Development
 
-[Building](#building) · [Signing](#signing) · [Tests](#tests) · [Code layout](#code-layout)
+[Building](#building) · [Versioning](#versioning) · [Updating](#updating) · [Signing](#signing) · [Tests](#tests) ·
+[Code layout](#code-layout)
 
 ## Building
 
@@ -11,10 +12,43 @@
 ```
 
 Building needs only the Command Line Tools (`xcode-select --install`), not Xcode. `build.sh` compiles every file in
-`Sources/` with `swiftc` and draws the app icon with `make-icon.swift`. It also stamps the git short hash into the app's
-`CFBundleVersion`, so the build number in the About box and Get Info matches a commit, and lists the recent commits in
-`Contents/Resources/Changes.txt`. A running copy checks every few seconds whether the build where it runs from has a
-different `CFBundleVersion`, and if so offers **Restart to Update**, whose tooltip lists the commits since its own.
+`Sources/` with `swiftc` and draws the app icon with `make-icon.swift`. It also stamps the [version](#versioning) into the
+app's `Info.plist`, and lists the recent commits in `Contents/Resources/Changes.txt`.
+
+## Versioning
+
+The version is a marketing version and a build number, such as **1.0 (56)**. The About panel and Settings show it.
+
+- **Build number** (`CFBundleVersion`): the number of commits up to the one built (`git rev-list --count HEAD`), so it
+  goes up with every commit on main and needs no bumping. A build from a branch counts the branch's commits too, so two
+  builds can share a number. The commit tells them apart.
+- **Commit** (`ScreenStitchCommit`): the full hash, shown after the build number in the About panel. Restart to Update
+  compares it.
+- **Source** (`ScreenStitchSource`): the checkout the build came from, where Check for Updates works.
+- **Marketing version** (`CFBundleShortVersionString`): changed by hand, for a release worth naming. Set it in
+  `Info.plist` and commit that:
+
+  ```sh
+  plutil -replace CFBundleShortVersionString -string 1.1 Info.plist
+  git commit -m "Call it 1.1" Info.plist
+  ```
+
+  The build number keeps counting from where it was.
+
+## Updating
+
+A running copy checks every few seconds whether the build where it runs from comes from a different commit. If so, it
+offers **Restart to Update** in its window's footer and the Screen Stitch menu, and the footer's tooltip lists the
+commits since its own.
+
+**Screen Stitch › Check for Updates…** fetches `main` from `origin` into the source checkout and lists the commits the
+installed build doesn't have. **Update** fast-forwards the checkout to `origin/main`, then runs `./build.sh --install`
+into the folder the app runs from, and Restart to Update takes over. If the build fails, the window shows its log, and
+nothing is installed.
+
+It leaves the checkout as it is, and says why, if the checkout isn't on `main`, has uncommitted changes or untracked
+files, or has commits that aren't on `origin/main`. If you move the checkout, run `./build.sh --install` once from its
+new place, and Check for Updates uses that from then on.
 
 > [!NOTE]
 > The Command Line Tools don't include the SwiftUI macro plugin, so the code avoids `@State` and keeps view state on the

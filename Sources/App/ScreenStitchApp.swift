@@ -25,6 +25,9 @@ struct ScreenStitchApp: App {
         .defaultSize(width: 900, height: 600)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                AppCommands(model: appDelegate.model)
+            }
             CommandGroup(after: .newItem) {
                 FileCommands(model: appDelegate.model)
             }
@@ -45,9 +48,34 @@ struct ScreenStitchApp: App {
         }
         .defaultSize(width: 640, height: 420)
 
+        Window("Software Update", id: "updates") {
+            UpdateCheckView()
+                .environment(appDelegate.model)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
         Settings {
             SettingsView()
                 .environment(appDelegate.model)
+        }
+    }
+}
+
+// About, Check for Updates…, and Restart to Update while a newer build waits.
+struct AppCommands: View {
+    let model: StitchModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("About Screen Stitch") { model.showAbout() }
+        Button("Check for Updates…") {
+            model.checkForUpdates()
+            openWindow(id: "updates")
+        }
+        if model.update != nil {
+            Button("Restart to Update") { model.restartToUpdate() }
+                .disabled(model.restartBlocker != nil)
         }
     }
 }

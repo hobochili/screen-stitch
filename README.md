@@ -49,14 +49,21 @@ Then open Screen Stitch from `~/Applications`. The first time you record, it ask
 
 ## Update
 
+Choose **Screen Stitch › Check for Updates…**. It lists what's new on GitHub since your build. Click **Update** to pull it
+into the folder you built from and build Screen Stitch again, which takes about a minute. It leaves that folder alone if
+you've changed anything there, and says so.
+
+Or update by hand:
+
 ```sh
 cd screen-stitch
 git pull
 ./build.sh --install
 ```
 
-If Screen Stitch is open, it keeps running and shows **Restart to Update** at the bottom right of its window. Click it
-when you're ready. You can't restart while you're recording or saving a video.
+Either way, Screen Stitch keeps running and shows **Restart to Update** at the bottom right of its window and in the
+Screen Stitch menu. Click it when you're ready. You can't restart while you're recording or saving a video. The version
+is in **About Screen Stitch** and Settings.
 
 ## Quick start
 

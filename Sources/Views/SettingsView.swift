@@ -2,9 +2,20 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(StitchModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
+            LabeledContent("Version") {
+                HStack {
+                    Text(verbatim: Update.versionLabel)
+                        .textSelection(.enabled)
+                    Button("Check for Updates…") {
+                        model.checkForUpdates()
+                        openWindow(id: "updates")
+                    }
+                }
+            }
             LabeledContent("Save recordings to") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: displayPath(model.recordingsFolder))

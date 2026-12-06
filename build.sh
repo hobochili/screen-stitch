@@ -26,8 +26,15 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
 
 swiftc -O -wmo -swift-version 5 -parse-as-library -target arm64-apple-macos15.0 \
   Sources/*/*.swift -o "$app/Contents/MacOS/ScreenStitch"
-cp Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(git rev-parse --short HEAD 2>/dev/null || echo 1)" "$app/Contents/Info.plist"
+plist="$app/Contents/Info.plist"
+cp Info.plist "$plist"
+# The build number counts the commits up to this one, so it grows with main. Restart to Update compares the commit, and
+# Check for Updates pulls and builds in this folder.
+plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD 2>/dev/null || echo 1)" "$plist"
+if commit=$(git rev-parse HEAD 2>/dev/null); then
+  plutil -replace ScreenStitchCommit -string "$commit" "$plist"
+  plutil -replace ScreenStitchSource -string "$(pwd -P)" "$plist"
+fi
 # What Restart to Update lists, from the running build's commit to this one.
 git log -n 100 --format='%H %s' > "$app/Contents/Resources/Changes.txt" 2>/dev/null || true
 

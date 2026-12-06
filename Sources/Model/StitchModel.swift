@@ -24,6 +24,8 @@ final class StitchModel {
     // A newer build installed over this one, which Restart to Update opens.
     var update: Update?
     @ObservationIgnored var updateTimer: Timer?
+    // The latest Check for Updates, which the Software Update window shows.
+    var updateCheck: UpdateCheck?
     // Quit & Reopen and Restart to Update set this. A cancelled quit clears it.
     @ObservationIgnored var reopensAfterQuit = false
 

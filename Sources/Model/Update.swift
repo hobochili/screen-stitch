@@ -1,10 +1,20 @@
-import Foundation
+import AppKit
 
 // A different build installed where this one runs from. `build.sh --install` leaves a running copy alone so it cuts
 // nothing short, and the app offers to restart into the new build.
 struct Update: Equatable {
-    // The commit build.sh stamps into CFBundleVersion: the one this copy comes from.
-    static let running = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    // The commit this copy comes from.
+    static let running = commit(in: Bundle.main.infoDictionary)
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+    // As the About panel shows it, such as "1.0 (56)".
+    static var versionLabel: String { "\(version) (\(build))" }
+
+    // The commit build.sh stamps into a build's Info.plist. Builds from before it counted commits have the short hash
+    // as their CFBundleVersion instead.
+    static func commit(in info: [String: Any]?) -> String? {
+        info?["ScreenStitchCommit"] as? String ?? info?["CFBundleVersion"] as? String
+    }
 
     // What the installed build has that this one doesn't, newest first, or nil when this one isn't among its commits.
     var changes: [String]?
@@ -38,7 +48,7 @@ extension StitchModel {
 
     func lookForUpdate() {
         let contents = Bundle.main.bundleURL.appendingPathComponent("Contents")
-        let installed = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist"))?["CFBundleVersion"] as? String
+        let installed = Update.commit(in: NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist")) as? [String: Any])
         let changeList = try? String(contentsOf: contents.appendingPathComponent("Resources/Changes.txt"), encoding: .utf8)
         let found = Update(running: Update.running, installed: installed, changeList: changeList)
         if found != update {
@@ -51,6 +61,22 @@ extension StitchModel {
         if recording.isRecording { return "Restart once you've stopped recording." }
         if isExporting { return exports.filter(\.isActive).count == 1 ? "Restart once the video is saved." : "Restart once the videos are saved." }
         return nil
+    }
+
+    // Starts a new check unless one is under way, or an update is being built.
+    func checkForUpdates() {
+        guard updateCheck?.isBusy != true else { return }
+        let check = UpdateCheck()
+        check.onInstall = { [weak self] in self?.lookForUpdate() }
+        updateCheck = check
+        Task { await check.check() }
+    }
+
+    func showAbout() {
+        let commit = Update.running.map { String($0.prefix(7)) }
+        let build = commit.map { $0 == Update.build.prefix(7) ? Update.build : "\(Update.build), \($0)" } ?? Update.build
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: build])
+        NSApp.activate()
     }
 
     func restartToUpdate() {
