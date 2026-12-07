@@ -61,9 +61,11 @@ enum TextCover {
         return (own, next)
     }
 
+    // Tries the hardware encoder first, and the software one once if the hardware one is too busy to start.
     static func write(_ source: URL, covering tracks: [TextTrack], drawn: [DrawnBox] = [], to output: URL,
                       progress: @escaping @Sendable (Double) -> Void = { _ in }, stop: CancelFlag = CancelFlag(),
-                      pause: PauseGate = PauseGate()) async throws {
+                      pause: PauseGate = PauseGate(),
+                      newWriter: @escaping @Sendable (URL) throws -> AVAssetWriter = { try AVAssetWriter(outputURL: $0, fileType: .mov) }) async throws {
         let asset = AVURLAsset(url: source)
         guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
         let audio = try await asset.loadTracks(withMediaType: .audio)
@@ -78,9 +80,17 @@ enum TextCover {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try write(asset: asset, video: video, audio: Array(zip(audio, audioFormats)), size: size, transform: transform,
-                              color: color, duration: duration, tracks: tracks.map { $0.steadied() }, drawn: drawn, to: output, progress: progress,
-                              stop: stop, pause: pause)
+                    let steadied = tracks.map { $0.steadied() }
+                    let attempt = { (software: Bool) in
+                        try write(asset: asset, video: video, audio: Array(zip(audio, audioFormats)), size: size, transform: transform,
+                                  color: color, duration: duration, tracks: steadied, drawn: drawn, to: output, software: software,
+                                  newWriter: newWriter, progress: progress, stop: stop, pause: pause)
+                    }
+                    do {
+                        try attempt(false)
+                    } catch where HardwareEncoder.wasBusy(error) {
+                        try attempt(true)
+                    }
                 })
             }
         }
@@ -88,11 +98,11 @@ enum TextCover {
 
     private static func write(asset: AVURLAsset, video: AVAssetTrack, audio: [(AVAssetTrack, CMFormatDescription?)], size: CGSize,
                               transform: CGAffineTransform, color: [String: String]?, duration: Double, tracks: [TextTrack], drawn: [DrawnBox],
-                              to output: URL,
+                              to output: URL, software: Bool, newWriter: (URL) throws -> AVAssetWriter,
                               progress: @escaping @Sendable (Double) -> Void, stop: CancelFlag, pause: PauseGate) throws {
         try? FileManager.default.removeItem(at: output)
         let reader = try AVAssetReader(asset: asset)
-        let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
+        let writer = try newWriter(output)
         let width = Int(size.width.rounded()), height = Int(size.height.rounded())
 
         nonisolated(unsafe) let videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: [
@@ -109,6 +119,9 @@ enum TextCover {
         ]
         if let color {
             settings[AVVideoColorPropertiesKey] = color
+        }
+        if software {
+            settings[AVVideoEncoderSpecificationKey] = HardwareEncoder.avoided
         }
         nonisolated(unsafe) let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         videoInput.transform = transform

@@ -112,7 +112,7 @@ func writeFrames(_ url: URL, width: Int, height: Int, times: [CMTime], draw: (In
     // such as tests running alongside, keep it busy.
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
         AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-        AVVideoEncoderSpecificationKey: [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false],
+        AVVideoEncoderSpecificationKey: HardwareEncoder.avoided,
     ])
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -150,6 +150,47 @@ func writeFrames(_ url: URL, width: Int, height: Int, times: [CMTime], draw: (In
     input.markAsFinished()
     await writer.finishWriting()
     guard writer.status == .completed else { throw failure("it didn't finish") }
+}
+
+// The failure the hardware encoder gives when other encodes keep it busy.
+let busyEncoder = NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue,
+                          userInfo: [NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: -17691)])
+
+// A writer that reports `failure` once it's set, while it goes on writing underneath.
+final class FailingWriter: AVAssetWriter, @unchecked Sendable {
+    var failure: NSError?
+
+    override var status: AVAssetWriter.Status { failure == nil ? super.status : .failed }
+    override var error: Error? { failure ?? super.error }
+
+    var usesSoftwareEncoder: Bool {
+        let video = inputs.first { $0.mediaType == .video }
+        let specification = video?.outputSettings?[AVVideoEncoderSpecificationKey] as? [String: Any]
+        return specification?[kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String] as? Bool == false
+    }
+}
+
+// Makes writers for the code under test, the nth of them failing from the start with `failures[n]` if there is one, and
+// keeps them so a test can fail one later.
+final class Writers: @unchecked Sendable {
+    private let lock = NSLock()
+    private let failures: [NSError]
+    private var writers: [FailingWriter] = []
+
+    init(failing failures: [NSError] = []) {
+        self.failures = failures
+    }
+
+    var made: [FailingWriter] { lock.withLock { writers } }
+
+    func make(_ url: URL) throws -> AVAssetWriter {
+        let writer = try FailingWriter(outputURL: url, fileType: .mov)
+        lock.withLock {
+            writer.failure = failures.indices.contains(writers.count) ? failures[writers.count] : nil
+            writers.append(writer)
+        }
+        return writer
+    }
 }
 
 // Makes a solid-color test video with FFmpeg, optionally with a tone, plus any extra output options.

@@ -142,6 +142,53 @@ struct ClipWriterTests {
         #expect(abs(duration - 4) < 0.1, "joined duration \(duration)")
     }
 
+    @Test func onlyTheBusyFailureCountsAsABusyEncoder() {
+        #expect(HardwareEncoder.wasBusy(busyEncoder))
+        #expect(!HardwareEncoder.wasBusy(NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue,
+                                                 userInfo: [NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: -12902)])))
+        #expect(!HardwareEncoder.wasBusy(NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue)))
+        #expect(!HardwareEncoder.wasBusy(nil))
+    }
+
+    // Other encodes can keep the hardware encoder too busy to start, and it fails within the first few frames. The
+    // recording goes on with the software encoder, and the clip still lasts from the start to Stop.
+    @Test func aBusyHardwareEncoderHandsTheRecordingToTheSoftwareOne() async throws {
+        let folder = try TemporaryFolder()
+        let writers = Writers()
+        let writer = try ClipWriter(url: folder.file("clip.mov"), width: 640, height: 360, microphone: true, newWriter: writers.make)
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        try Self.record(writer, to: 0.2, audio: format)
+        writers.made[0].failure = busyEncoder
+        try Self.record(writer, from: 0.2, to: 2, audio: format)
+        let url = try #require(try await Self.finish(writer, at: 2))
+        let video = try run(tools!.ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time,duration",
+                                             "-of", "csv=p=0", url.path])
+        #expect(video.trimmingCharacters(in: .whitespacesAndNewlines) == "0.000000,2.000000")
+        #expect(try videoInfo(url).audioChannels == 2)
+        #expect(writers.made.count == 2 && !writers.made[0].usesSoftwareEncoder && writers.made[1].usesSoftwareEncoder)
+    }
+
+    // A recording that fails any other way, later on, or on the software encoder too, ends with the error.
+    @Test func otherEncoderFailuresEndTheRecording() throws {
+        let folder = try TemporaryFolder()
+        let other = NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue,
+                            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: -12902)])
+        for (name, failures) in [("other.mov", [other]), ("twice.mov", [busyEncoder, busyEncoder])] {
+            let writers = Writers(failing: failures)
+            #expect(throws: (any Error).self) {
+                let writer = try ClipWriter(url: folder.file(name), width: 640, height: 360, microphone: false, newWriter: writers.make)
+                try Self.record(writer, to: 0.5)
+            }
+            #expect(writers.made.count == failures.count)
+        }
+        let writers = Writers()
+        let writer = try ClipWriter(url: folder.file("late.mov"), width: 640, height: 360, microphone: false, newWriter: writers.make)
+        try Self.record(writer, to: 2)
+        writers.made[0].failure = busyEncoder
+        #expect(throws: (any Error).self) { try Self.record(writer, from: 2, to: 2.5) }
+        #expect(writers.made.count == 1)
+    }
+
     @Test func discardingDeletesTheFile() throws {
         let folder = try TemporaryFolder()
         let file = folder.file("clip.mov")

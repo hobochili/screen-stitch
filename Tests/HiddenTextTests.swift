@@ -434,6 +434,26 @@ import Vision
         #expect(try brightness(of: covered, frame: 10, in: place) < 20)
     }
 
+    // Other encodes can keep the hardware encoder too busy to start. The copy is made again with the software encoder,
+    // and only for that failure.
+    @Test func aBusyHardwareEncoderHandsTheCopyToTheSoftwareOne() async throws {
+        let folder = try TemporaryFolder()
+        let video = folder.file("card.mov")
+        try await makeTextVideo(video, frames: 10) { _ in [("Card 4242", NSPoint(x: 100, y: 300))] }
+        let place = CGRect(x: 100, y: 386, width: 140, height: 34)
+        let box = CGRect(x: place.minX / 1280, y: place.minY / 720, width: place.width / 1280, height: place.height / 720)
+        let track = TextTrack(text: "4242", sightings: (0..<10).map { .init(time: Double($0) / 20, box: box) })
+        let covered = folder.file("covered.mov")
+        let busy = Writers(failing: [busyEncoder])
+        try await TextCover.write(video, covering: [track], to: covered, newWriter: busy.make)
+        #expect(busy.made.count == 2 && !busy.made[0].usesSoftwareEncoder && busy.made[1].usesSoftwareEncoder)
+        #expect(try brightness(of: covered, frame: 5, in: place) < 20)
+
+        let other = Writers(failing: [NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue)])
+        await #expect(throws: (any Error).self) { try await TextCover.write(video, covering: [track], to: covered, newWriter: other.make) }
+        #expect(other.made.count == 1)
+    }
+
     // Text first read late, after sitting unread, is covered from when it appeared, but not before.
     @Test func textReadLateIsCoveredFromWhenItAppeared() async throws {
         let folder = try TemporaryFolder()
