@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The session's saved videos and screenshots, oldest first, to drag into a form or a message. A click picks one, ⌘- or
+// The session's saved videos and screenshots, newest first, to drag into a form or a message. A click picks one, ⌘- or
 // ⇧-click picks more, and dragging a picked file takes every picked one along.
 struct ReadyTray: View {
     @Environment(StitchModel.self) private var model
@@ -42,9 +42,9 @@ struct ReadyTray: View {
                     }
                     .padding(1)
                 }
-                .onChange(of: model.ready.last?.url) { _, newest in
+                .onChange(of: model.ready.first?.url) { _, newest in
                     if let newest {
-                        withAnimation(.snappy) { scroller.scrollTo(newest, anchor: .trailing) }
+                        withAnimation(.snappy) { scroller.scrollTo(newest, anchor: .leading) }
                     }
                 }
             }

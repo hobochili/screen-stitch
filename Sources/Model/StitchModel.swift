@@ -67,7 +67,7 @@ final class StitchModel {
     var sessionOutputs: [URL] = [] {
         didSet { scheduleSave() }
     }
-    // The session's saved videos and screenshots, oldest first, for the Ready to Attach tray.
+    // The session's saved videos and screenshots, oldest first. The Ready to Attach tray shows them newest first.
     var readyFiles: [URL] = [] {
         didSet {
             scheduleSave()
@@ -75,7 +75,7 @@ final class StitchModel {
             if mode == .single { refreshRecentVideos() }
         }
     }
-    // The tray's files that are still there, with their details, and the ones picked to drag together.
+    // The tray's files that are still there, newest first, with their details, and the ones picked to drag together.
     var ready: [RecentVideo] = []
     var readyPicks: Set<URL> = []
     @ObservationIgnored var readyAnchor: URL?

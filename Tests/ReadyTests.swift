@@ -36,19 +36,19 @@ private let picture: CGImage = {
         }
     }
 
-    @Test func savedFilesQueueOldestFirstAndGoneOnesDropOut() throws {
+    @Test func savedFilesShowNewestFirstAndGoneOnesDropOut() throws {
         let video = try file("Demo combined.mp4"), first = try file("one.png"), second = try file("two.png")
         model.addReady(video)
         model.addReady(first)
         model.addReady(second)
-        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "one.png", "two.png"])
+        #expect(model.ready.map(\.url.lastPathComponent) == ["two.png", "one.png", "Demo combined.mp4"])
         // Saved over, it's the newest again.
         model.addReady(first)
-        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "two.png", "one.png"])
+        #expect(model.ready.map(\.url.lastPathComponent) == ["one.png", "two.png", "Demo combined.mp4"])
         try FileManager.default.removeItem(at: second)
         model.refreshReady()
-        #expect(model.ready.map(\.url.lastPathComponent) == ["Demo combined.mp4", "one.png"])
-        #expect(model.ready.map(\.isScreenshot) == [false, true])
+        #expect(model.ready.map(\.url.lastPathComponent) == ["one.png", "Demo combined.mp4"])
+        #expect(model.ready.map(\.isScreenshot) == [true, false])
     }
 
     @Test func savingCopyingAndDeletingAScreenshotFillTheTray() throws {
@@ -78,15 +78,22 @@ private let picture: CGImage = {
         #expect(model.readyToDrag(files[0]) == [files[0]])
         model.pick(files[3], .toggle)
         #expect(model.readyPicks == [files[1]])
-        // ⇧-click picks everything from the last file clicked.
+        // ⇧-click picks everything on screen from the last file clicked, and a drag takes them oldest first.
         model.pick(files[1], .only)
         model.pick(files[3], .range)
         #expect(model.readyToDrag(files[2]) == [files[1], files[2], files[3]])
         model.pick(files[0], .range)
         #expect(model.readyPicks == [files[0], files[1]])
+        // Saved over, the first file is newest, so it's first on screen and last in a drag.
+        model.addReady(files[0])
+        #expect(model.ready.map(\.url) == [files[0], files[3], files[2], files[1]])
+        model.pick(files[0], .only)
+        model.pick(files[2], .range)
+        #expect(model.readyPicks == [files[0], files[3], files[2]])
+        #expect(model.readyToDrag(files[0]) == [files[2], files[3], files[0]])
         // A file that's gone is no longer picked.
-        model.trashReady([files[1]])
-        #expect(model.readyPicks == [files[0]])
+        model.trashReady([files[3]])
+        #expect(model.readyPicks == [files[0], files[2]])
     }
 
     @Test func copyingPutsTheFilesOnTheClipboardAndALoneScreenshotAsAPicture() throws {

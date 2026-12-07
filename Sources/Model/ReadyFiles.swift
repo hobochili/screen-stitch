@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-// The Ready to Attach tray: the videos and screenshots the session saved, oldest first, to drag into a form or a message.
+// The Ready to Attach tray: the videos and screenshots the session saved, newest first, to drag into a form or a message.
 extension StitchModel {
     enum Pick {
         case only
@@ -13,7 +13,7 @@ extension StitchModel {
         UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
     }
 
-    // A file just saved goes last, as the newest. Saved over, its thumbnail is made again.
+    // Saved over, a file counts as just made, and its thumbnail is made again.
     func addReady(_ file: URL) {
         let file = file.standardizedFileURL
         videoThumbnails[file] = nil
@@ -32,7 +32,7 @@ extension StitchModel {
     // read fresh each time, since a URL keeps what it read before.
     func refreshReady() {
         let known = Dictionary(ready.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
-        ready = readyFiles.compactMap { url in
+        ready = readyFiles.reversed().compactMap { url in
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   let date = attributes[.modificationDate] as? Date else { return nil }
             var file = RecentVideo(url: url, date: date, bytes: (attributes[.size] as? NSNumber)?.int64Value ?? 0)
@@ -70,9 +70,10 @@ extension StitchModel {
         readyAnchor = file
     }
 
-    // What dragging a file takes: every picked file, in the tray's order, if it's one of them, or else just it.
+    // What dragging a file takes: every picked file, oldest first so they arrive in the order they were made, if it's one
+    // of them, or else just it.
     func readyToDrag(_ file: URL) -> [URL] {
-        readyPicks.contains(file) ? ready.map(\.url).filter { readyPicks.contains($0) } : [file]
+        readyPicks.contains(file) ? readyFiles.filter { readyPicks.contains($0) } : [file]
     }
 
     // As the Finder copies files, and a lone screenshot as a picture too, for a page that takes a paste.
