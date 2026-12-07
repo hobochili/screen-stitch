@@ -940,15 +940,15 @@ private func readText(_ url: URL) throws -> [String] {
 }
 
 @Suite struct FrameLookTests {
-    // A 64×36 grey frame, with any pixels changed by `change`.
-    private func frame(grey: UInt8 = 200, change: [(Int, Int, Int)] = []) -> CVPixelBuffer {
+    // A grey frame, 64×36 unless given, with the green of any pixels changed by `change`.
+    private func frame(grey: UInt8 = 200, width: Int = 64, height: Int = 36, change: [(Int, Int, Int)] = []) -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 64, 36, kCVPixelFormatType_32BGRA, nil, &buffer)
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
         let pixels = buffer!
         CVPixelBufferLockBaseAddress(pixels, [])
         let row = CVPixelBufferGetBytesPerRow(pixels)
         let base = CVPixelBufferGetBaseAddress(pixels)!.assumingMemoryBound(to: UInt8.self)
-        memset(base, Int32(grey), row * 36)
+        memset(base, Int32(grey), row * height)
         for (x, y, delta) in change {
             base[y * row + x * 4 + 1] = UInt8(Int(grey) + delta)
         }
@@ -964,6 +964,14 @@ private func readText(_ url: URL) throws -> [String] {
     @Test func oneVisibleChangeIsEnough() {
         let read = FrameLook(frame())
         #expect(!FrameLook(frame(change: [(63, 35, 17)])).looksLike(read))
+    }
+
+    // Pixels are compared 16 at a time, so a change in a row's last few pixels, past the last whole 16, counts too.
+    @Test func aChangeAtTheEndOfAnOddRowIsSeen() {
+        let read = FrameLook(frame(width: 61, height: 7))
+        #expect(FrameLook(frame(width: 61, height: 7, change: [(60, 6, 10)])).looksLike(read))
+        #expect(!FrameLook(frame(width: 61, height: 7, change: [(60, 6, 17)])).looksLike(read))
+        #expect(!FrameLook(frame(width: 61, height: 7, change: [(47, 3, -17)])).looksLike(read))
     }
 
     // Each step of a fade is small, but frames are compared with the one that was read, so the change adds up.

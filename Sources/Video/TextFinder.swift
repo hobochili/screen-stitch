@@ -1282,10 +1282,11 @@ enum TextFinder {
     }
 }
 
-// A frame's pixels, kept to tell whether a later frame looks the same, and a coarse grid of brightness, to tell whether
-// it changed a lot, as when a chat scrolls or a new message arrives.
+// A frame, kept to tell whether a later frame looks the same, and a coarse grid of brightness, to tell whether it
+// changed a lot, as when a chat scrolls or a new message arrives.
 struct FrameLook {
-    private var pixels = Data()
+    // Held, not copied: copying a Retina frame costs as much as comparing it.
+    private var buffer: CVPixelBuffer?
     private var grid: [UInt8] = []
 
     init() {}
@@ -1294,9 +1295,9 @@ struct FrameLook {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
+        self.buffer = buffer
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
         let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
-        pixels = Data(bytes: base, count: rowBytes * height)
         let bytes = base.assumingMemoryBound(to: UInt8.self)
         for row in 0..<36 {
             for column in 0..<64 {
@@ -1309,22 +1310,23 @@ struct FrameLook {
     // No color in any pixel moved by more than `tolerance`, which is about what compression noise reaches. On camp.mp4,
     // about 40% of frames match the last one read, and reusing its reading finds exactly what reading them does.
     func looksLike(_ other: FrameLook, tolerance: Int = 16) -> Bool {
-        guard !pixels.isEmpty, pixels.count == other.pixels.count else { return false }
-        return pixels.withUnsafeBytes { (a: UnsafeRawBufferPointer) in
-            other.pixels.withUnsafeBytes { (b: UnsafeRawBufferPointer) in
-                let a = a.bindMemory(to: UInt8.self), b = b.bindMemory(to: UInt8.self)
-                // BGRA, so the fourth byte of each pixel, alpha, is skipped.
-                var index = 0
-                while index + 2 < a.count {
-                    if abs(Int(a[index]) - Int(b[index])) > tolerance || abs(Int(a[index + 1]) - Int(b[index + 1])) > tolerance
-                        || abs(Int(a[index + 2]) - Int(b[index + 2])) > tolerance {
-                        return false
-                    }
-                    index += 4
-                }
-                return true
-            }
+        guard let a = buffer, let b = other.buffer, grid.count == other.grid.count else { return false }
+        // A grid cell is a pixel's brightness, which moves by at most one more than the most any of its colours did,
+        // so a cell that moved further settles it without reading the frames.
+        if zip(grid, other.grid).contains(where: { abs(Int($0) - Int($1)) > tolerance + 1 }) { return false }
+        let width = CVPixelBufferGetWidth(a), height = CVPixelBufferGetHeight(a)
+        guard width == CVPixelBufferGetWidth(b), height == CVPixelBufferGetHeight(b),
+              CVPixelBufferGetPixelFormatType(a) == kCVPixelFormatType_32BGRA, CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(a, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(a, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(b, .readOnly) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        guard let baseA = CVPixelBufferGetBaseAddress(a), let baseB = CVPixelBufferGetBaseAddress(b) else { return false }
+        let rowA = CVPixelBufferGetBytesPerRow(a), rowB = CVPixelBufferGetBytesPerRow(b)
+        for row in 0..<height where Patch.differs(baseA + row * rowA, baseB + row * rowB, count: width, tolerance: tolerance) {
+            return false
         }
+        return true
     }
 
     // More than one cell in fifty changed clearly. A blinking cursor or a small animation changes a few.
@@ -1545,12 +1547,30 @@ struct Patch {
         }
     }
 
-    // Compares `count` BGRA pixels, skipping alpha.
-    static func differs(_ a: UnsafePointer<UInt8>, _ b: UnsafePointer<UInt8>, count: Int, tolerance: Int) -> Bool {
-        for index in stride(from: 0, to: count * 4, by: 4)
-        where abs(Int(a[index]) - Int(b[index])) > tolerance || abs(Int(a[index + 1]) - Int(b[index + 1])) > tolerance
-            || abs(Int(a[index + 2]) - Int(b[index + 2])) > tolerance {
-            return true
+    // Whether any colour of `count` BGRA pixels moved by more than `tolerance`. Alpha is skipped. It compares 64 bytes
+    // at a time, since every frame is compared whole and a Retina frame has 7 million pixels.
+    static func differs(_ a: UnsafeRawPointer, _ b: UnsafeRawPointer, count: Int, tolerance: Int) -> Bool {
+        let bytes = count * 4
+        let limit = SIMD16<UInt8>(repeating: UInt8(clamping: tolerance))
+        let colour = SIMD16<UInt8>(255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0)
+        var index = 0
+        while index + 64 <= bytes {
+            var most = SIMD16<UInt8>()
+            for offset in stride(from: 0, to: 64, by: 16) {
+                let x = a.loadUnaligned(fromByteOffset: index + offset, as: SIMD16<UInt8>.self)
+                let y = b.loadUnaligned(fromByteOffset: index + offset, as: SIMD16<UInt8>.self)
+                most = pointwiseMax(most, (pointwiseMax(x, y) &- pointwiseMin(x, y)) & colour)
+            }
+            if any(most .> limit) { return true }
+            index += 64
+        }
+        let x = a.assumingMemoryBound(to: UInt8.self), y = b.assumingMemoryBound(to: UInt8.self)
+        while index < bytes {
+            if abs(Int(x[index]) - Int(y[index])) > tolerance || abs(Int(x[index + 1]) - Int(y[index + 1])) > tolerance
+                || abs(Int(x[index + 2]) - Int(y[index + 2])) > tolerance {
+                return true
+            }
+            index += 4
         }
         return false
     }
