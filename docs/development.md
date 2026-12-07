@@ -85,6 +85,20 @@ the runner is wrapped as an app signed like Screen Stitch and inherits the insta
 need the [signing certificate](#signing) and an installed Screen Stitch that's allowed to record. Test windows flash up
 while the tests run, so leave the Mac alone for about 10 seconds. Each test's clip is kept in `build/tests/capture`.
 
+## Timing the text search
+
+```sh
+./bench.sh                                   # three made-up clips: typing, scrolling and idle
+./bench.sh cases.json                        # your own: [{"name": "chat", "video": "/path/clip.mov", "texts": ["4242"]}]
+./bench.sh --against build/bench/1ff53e2     # also checks every place that commit found is still covered
+```
+
+`bench.sh` builds the search optimized, as the app is, and times it on each clip with Vision warmed up. For each pass it
+prints the worker time, the frames read and every kind of Vision request with its seconds, then where the rest of the
+workers' time went. What each search found goes to `build/bench/<commit>`, so a speed-up can be checked against the
+commit before it for any place it no longer covers. Other work on the Mac slows Vision a lot, so compare the counts as
+well as the seconds.
+
 ## Hidden settings
 
 - **Dog intro:** every saved video opens on a cartoon puppy for two seconds. It's off. Turn it on with

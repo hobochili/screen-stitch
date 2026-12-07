@@ -757,6 +757,8 @@ enum TextFinder {
     // --find-text --warm-up reads a line of text both ways and exits, so Vision compiles its models for this copy of
     // the app.
     static func runAsWorker(_ arguments: [String]) -> Never {
+        // Starts the clock the stats measure from.
+        _ = SearchStats.started
         if let build = ProcessInfo.processInfo.environment[buildVariable], build != Update.running {
             FileHandle.standardError.write(Data("Screen Stitch was updated while it was open. Click Restart to Update, then try again.\n".utf8))
             exit(1)
@@ -790,12 +792,14 @@ enum TextFinder {
         }
         let texts = Array(arguments[(separator + 1)...])
         let encoder = JSONEncoder()
+        SearchStats.notes = ["pass": pass.rawValue, "start": "\(start)", "end": "\(end)", "times": "\(only?.count ?? -1)"]
         do {
             try readFrames(URL(fileURLWithPath: arguments[0]), from: start, to: end, pass: pass, texts: texts, only: only) { frame in
                 if let data = try? encoder.encode(frame) {
                     FileHandle.standardOutput.write(data + Data("\n".utf8))
                 }
             }
+            SearchStats.write()
             exit(0)
         } catch {
             FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
@@ -850,15 +854,18 @@ enum TextFinder {
         var lastQuickLook = FrameLook()
         // A worker has no run loop to empty the autorelease pool, so each frame gets its own, or Vision's and the
         // decoder's leftovers pile up until the stretch ends.
-        while let sample = output.copyNextSampleBuffer() {
+        while let sample = SearchStats.time("decode", { output.copyNextSampleBuffer() }) {
+            SearchStats.first("decode")
+            SearchStats.count("decoded")
             try autoreleasepool {
                 let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                 // A frame showing when a stretch starts belongs to the stretch before.
                 guard time >= start, time < end, let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
                 if let only, only[time] == nil { return }
+                SearchStats.count("frames")
                 // A picture that hasn't visibly changed since a reading reads the same, so that reading is reused. Each frame
                 // is compared with the frame that was read, not the one before, so a slow fade can't creep past.
-                let look = FrameLook(buffer)
+                let look = SearchStats.time("look", { FrameLook(buffer) })
                 if readers == nil {
                     let tiles = Self.tiles(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
                     readers = (ChangeReader(level: .accurate, tiles: tiles), ChangeReader(level: .fast, tiles: tiles))
@@ -866,7 +873,8 @@ enum TextFinder {
                 guard pass == .sampled else {
                     let area = only?[time] ?? whole
                     // The last reading counts only if it read at least this frame's area.
-                    if !look.looksLike(lastCarefulLook) || !lastCarefulArea.contains(area) {
+                    if !SearchStats.time("compare", { look.looksLike(lastCarefulLook) }) || !lastCarefulArea.contains(area) {
+                        SearchStats.count("careful reads")
                         lastCarefulLook = look
                         lastCarefulArea = area
                         lastCarefulFound = try readers!.careful.read(texts, in: buffer, within: area, everything: area == whole)
@@ -874,11 +882,13 @@ enum TextFinder {
                     onFrame(TextTracker.Frame(time: time, found: lastCarefulFound, careful: true))
                     return
                 }
-                if look.looksLike(lastCarefulLook) {
+                if SearchStats.time("compare", { look.looksLike(lastCarefulLook) }) {
+                    SearchStats.count("reused careful")
                     onFrame(TextTracker.Frame(time: time, found: lastCarefulFound, careful: true))
                 } else if time - lastCareful >= carefulInterval || (time - lastCareful >= changeInterval && look.differsMuch(from: lastCarefulLook)) {
                     lastCareful = time
                     lastCarefulLook = look
+                    SearchStats.count("careful reads")
                     // Reading only what changed can miss text whose change it can't see, so the whole frame is read now
                     // and then.
                     let everything = time - lastWhole >= wholeInterval
@@ -887,14 +897,17 @@ enum TextFinder {
                     onFrame(TextTracker.Frame(time: time, found: lastCarefulFound, careful: true))
                 } else {
                     var quick: [TextTracker.Found]
-                    if look.looksLike(lastQuickLook) {
-                        quick = readers!.quick.still(in: buffer)
+                    if SearchStats.time("compare", { look.looksLike(lastQuickLook) }) {
+                        SearchStats.count("reused quick")
+                        quick = SearchStats.time("still", { readers!.quick.still(in: buffer) })
                     } else {
+                        SearchStats.count("quick reads")
                         lastQuickLook = look
                         quick = try readers!.quick.read(texts, in: buffer)
                     }
                     // Quick readings miss small text, so careful ones count for as long as their text looks the same.
-                    onFrame(TextTracker.Frame(time: time, found: TextTracker.merge(readers!.careful.still(in: buffer), quick)))
+                    let still = SearchStats.time("still", { readers!.careful.still(in: buffer) })
+                    onFrame(TextTracker.Frame(time: time, found: TextTracker.merge(still, quick)))
                 }
             }
         }
@@ -935,11 +948,17 @@ enum TextFinder {
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = level
                 request.usesLanguageCorrection = false
-                if let frame, part != whole {
-                    try VNImageRequestHandler(cvPixelBuffer: try frame.crop(part)).perform([request])
-                } else {
-                    try VNImageRequestHandler(cvPixelBuffer: buffer).perform([request])
+                let kind = (level == .fast ? "fast " : "accurate ") + (part == whole ? "whole" : "part")
+                SearchStats.count("vision " + kind)
+                SearchStats.count("vision kilopixels " + kind, Int(part.width * part.height) / 1000)
+                try SearchStats.time("vision " + kind) {
+                    if let frame, part != whole {
+                        try VNImageRequestHandler(cvPixelBuffer: try frame.crop(part)).perform([request])
+                    } else {
+                        try VNImageRequestHandler(cvPixelBuffer: buffer).perform([request])
+                    }
                 }
+                SearchStats.first("vision")
                 var read: [TextTracker.Found] = []
                 for observation in request.results ?? [] {
                     let box = observation.boundingBox
@@ -1346,12 +1365,12 @@ struct ChangeReader {
             lastRead = []
             return try TextFinder.recognize(texts, in: buffer, level: level)
         }
-        kept.removeAll { $0.look.changed(in: frame) }
+        SearchStats.time("kept") { kept.removeAll { $0.look.changed(in: frame) } }
         if everything {
             reference = []
         }
-        let changed = reference.count == frame.width * frame.height * 4 ? changedSquares(in: frame) : nil
-        lastRead = rectsToRead(in: frame, within: within.map { frame.pixels(of: $0) }, changed: changed)
+        let changed = SearchStats.time("squares") { reference.count == frame.width * frame.height * 4 ? changedSquares(in: frame) : nil }
+        lastRead = SearchStats.time("regions") { rectsToRead(in: frame, within: within.map { frame.pixels(of: $0) }, changed: changed) }
         guard !lastRead.isEmpty else { return kept.map(\.found) }
         // A line that didn't change was read before, so only one that did is read again when a crop cuts it short.
         let columns = (frame.width + Self.block - 1) / Self.block
@@ -1367,7 +1386,7 @@ struct ChangeReader {
         kept = TextTracker.joined(before.map(\.found), found).map { found in
             before.first { $0.found == found } ?? (found, Patch(frame, frame.pixels(of: found.box)))
         }
-        remember(lastRead, in: frame)
+        SearchStats.time("remember") { remember(lastRead, in: frame) }
         return kept.map(\.found)
     }
 
