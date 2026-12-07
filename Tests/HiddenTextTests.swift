@@ -448,6 +448,23 @@ import Vision
         #expect(try brightness(of: covered, frame: 5, in: place) > 200)
     }
 
+    // A number that shows for a quarter of a second, while the pointer wanders and nothing else on screen changes, is
+    // found in every frame it shows in. Most of each frame reads as it did, so the search reuses those readings.
+    @Test func textShownBrieflyOnAStillPageIsFound() async throws {
+        let folder = try TemporaryFolder()
+        let video = folder.file("brief.mov")
+        try await makeTextVideo(video, frames: 80) { frame in
+            var lines = [("Order total $36.00", NSPoint(x: 100, y: 600)), ("Shipping to Minneapolis", NSPoint(x: 100, y: 540)),
+                         ("·", NSPoint(x: 600 + frame * 6, y: 200))]
+            if (40..<45).contains(frame) { lines.append(("Card 4242", NSPoint(x: 900, y: 620))) }
+            return lines
+        }
+        let tracks = try #require(try await TextFinder.find(["4242"], in: video)["4242"])
+        for frame in 40..<45 {
+            #expect(tracks.contains { $0.isSighted(at: Double(frame) / 20) })
+        }
+    }
+
     // Waits for the background search to look through every clip.
     private func searched(_ model: StitchModel) async throws {
         for _ in 0..<600 where model.clips.contains(where: { model.needsSearch($0) }) || model.searchingClip != nil {
@@ -873,6 +890,25 @@ private func readText(_ url: URL) throws -> [String] {
         #expect(try reader.read(["4242"], in: big) == first)
         #expect(reader.lastRead.count == 4)
         #expect(Set(reader.lastRead.prefix(3)) == Set(tiles.filter { $0.maxY > 700 }))
+    }
+
+    // Reading the whole frame again reads only the tiles that changed, and reuses what the rest read last time. A
+    // digit changing is enough for its tile to be read again.
+    @Test func aWholeReadReadsAgainOnlyTilesThatChanged() throws {
+        var reader = ChangeReader(level: .accurate, tiles: TextFinder.tiles(width: 1600, height: 1000))
+        let memory = try #require(reader.memory)
+        let total = ("Order total $36.00", NSPoint(x: 1100, y: 100))
+        #expect(try reader.read(["4242"], in: frame([total, ("Card 4200", NSPoint(x: 100, y: 850))]), everything: true).isEmpty)
+        let reads = memory.reads
+        let found = try reader.read(["4242"], in: frame([total, ("Card 4242", NSPoint(x: 100, y: 850))]), everything: true)
+        #expect(found.count == 1)
+        // Only the tile with the changed digit is read again.
+        #expect(memory.reads - reads < reader.lastRead.count)
+        #expect(memory.reads > reads)
+        let reused = memory.reads
+        let again = try reader.read(["4242"], in: frame([total, ("Card 4242", NSPoint(x: 100, y: 850))]), everything: true)
+        #expect(memory.reads == reused)
+        #expect(again.count == 1 && again[0].box.insetBy(dx: -0.0001, dy: -0.0001).contains(found[0].box))
     }
 
     @Test func readingWithinAnAreaReadsOnlyThere() throws {

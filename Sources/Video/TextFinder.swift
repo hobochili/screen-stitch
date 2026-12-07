@@ -927,9 +927,11 @@ enum TextFinder {
 
     // Each match in the top few readings of each line, so a misreading in the first one doesn't lose the text. With
     // `tiles`, in pixels from the top left, Vision reads each of those parts of the frame on its own. `widening` says
-    // which lines cut short by a part's side to read again, all of them without it.
+    // which lines cut short by a part's side to read again, all of them without it. With `memory`, a part that looks as
+    // it did when last read reuses that reading.
     static func recognize(_ texts: [String], in buffer: CVPixelBuffer, level: VNRequestTextRecognitionLevel,
-                          tiles: [CGRect]? = nil, widening: ((CGRect) -> Bool)? = nil) throws -> [TextTracker.Found] {
+                          tiles: [CGRect]? = nil, memory: PartMemory? = nil,
+                          widening: ((CGRect) -> Bool)? = nil) throws -> [TextTracker.Found] {
         guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { throw CocoaError(.fileReadUnknown) }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let width = Double(CVPixelBufferGetWidth(buffer)), height = Double(CVPixelBufferGetHeight(buffer))
@@ -945,10 +947,22 @@ enum TextFinder {
         for _ in 0..<4 where !parts.isEmpty {
             var cut: [(line: CGRect, part: CGRect, left: Bool, right: Bool)] = []
             for part in parts {
+                let kind = (level == .fast ? "fast " : "accurate ") + (part == whole ? "whole" : "part")
+                if let frame, let memory, let reading = memory.reading(of: part, in: frame) {
+                    SearchStats.count("reused " + kind)
+                    for (line, left, right) in reading.lines {
+                        if !left && !right {
+                            wholeLines.append(line)
+                        } else if widening?(line) ?? true {
+                            cut.append((line, part, left, right))
+                        }
+                    }
+                    found = TextTracker.joined(found, reading.found)
+                    continue
+                }
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = level
                 request.usesLanguageCorrection = false
-                let kind = (level == .fast ? "fast " : "accurate ") + (part == whole ? "whole" : "part")
                 SearchStats.count("vision " + kind)
                 SearchStats.count("vision kilopixels " + kind, Int(part.width * part.height) / 1000)
                 try SearchStats.time("vision " + kind) {
@@ -960,6 +974,7 @@ enum TextFinder {
                 }
                 SearchStats.first("vision")
                 var read: [TextTracker.Found] = []
+                var lines: [(CGRect, left: Bool, right: Bool)] = []
                 for observation in request.results ?? [] {
                     let box = observation.boundingBox
                     let line = CGRect(x: part.minX + box.minX * part.width, y: part.minY + (1 - box.maxY) * part.height,
@@ -969,6 +984,7 @@ enum TextFinder {
                     let margin = max(4, line.height)
                     let left = part.minX > 0 && line.minX - part.minX < margin
                     let right = part.maxX < width && part.maxX - line.maxX < margin
+                    lines.append((line, left, right))
                     if !left && !right {
                         wholeLines.append(line)
                     } else if widening?(line) ?? true {
@@ -998,6 +1014,9 @@ enum TextFinder {
                     }
                 }
                 found = TextTracker.joined(found, read)
+                if let frame, let memory {
+                    memory.remember(part, in: frame, lines: lines, found: read)
+                }
             }
             parts = widened(cut.filter { cut in
                 // A line read whole in another part needs no more.
@@ -1342,6 +1361,8 @@ struct FrameLook {
 struct ChangeReader {
     let level: VNRequestTextRecognitionLevel
     let tiles: [CGRect]
+    // Careful readings only. Quick ones cost little, and the pixels kept cost memory.
+    let memory: PartMemory?
     // The rectangles the last reading read, in pixels from the top left.
     private(set) var lastRead: [CGRect] = []
     private var kept: [(found: TextTracker.Found, look: Patch)] = []
@@ -1355,6 +1376,7 @@ struct ChangeReader {
     init(level: VNRequestTextRecognitionLevel, tiles: [CGRect]) {
         self.level = level
         self.tiles = tiles
+        memory = level == .accurate ? PartMemory(mostBytes: tiles.reduce(0) { $0 + Int($1.width * $1.height) * 4 } * 5 / 4) : nil
     }
 
     // Reads what changed since it last read it, and returns all that's showing: what this reading found, and what
@@ -1376,7 +1398,7 @@ struct ChangeReader {
         guard !lastRead.isEmpty else { return kept.map(\.found) }
         // A line that didn't change was read before, so only one that did is read again when a crop cuts it short.
         let columns = (frame.width + Self.block - 1) / Self.block
-        let found = try TextFinder.recognize(texts, in: buffer, level: level, tiles: lastRead, widening: changed.map { changed in
+        let found = try TextFinder.recognize(texts, in: buffer, level: level, tiles: lastRead, memory: memory, widening: changed.map { changed in
             { line in
                 let left = max(Int(line.minX) / Self.block, 0), right = min(Int(line.maxX) / Self.block, columns - 1)
                 let top = max(Int(line.minY) / Self.block, 0), bottom = min(Int(line.maxY) / Self.block, changed.count / columns - 1)
@@ -1505,6 +1527,47 @@ struct ChangeReader {
                         .update(from: frame.base.advanced(by: row * frame.bytesPerRow + left * 4).assumingMemoryBound(to: UInt8.self),
                                 count: (right - left) * 4)
                 }
+            }
+        }
+    }
+}
+
+// What Vision read in each part of a frame lately, with the part's pixels then. A part that looks the same, by the
+// tolerance a whole frame is reused at, reads the same. A frame changing beside a part, as a pointer does, then costs
+// no new reading of the part. It's for one video and one list of texts.
+final class PartMemory {
+    struct Reading {
+        let look: Patch
+        let lines: [(CGRect, left: Bool, right: Bool)]
+        let found: [TextTracker.Found]
+    }
+
+    private var readings: [(part: CGRect, reading: Reading)] = []
+    // How many parts Vision read, rather than reusing.
+    private(set) var reads = 0
+    // The most the kept pixels add up to, with the latest parts kept first. A Retina frame's pixels take 29 MB.
+    let mostBytes: Int
+
+    init(mostBytes: Int) {
+        self.mostBytes = mostBytes
+    }
+
+    func reading(of part: CGRect, in frame: TextLook.Frame) -> Reading? {
+        guard let index = readings.firstIndex(where: { $0.part == part }) else { return nil }
+        let reading = readings[index].reading
+        return reading.look.changed(in: frame, tolerance: 16) ? nil : reading
+    }
+
+    func remember(_ part: CGRect, in frame: TextLook.Frame, lines: [(CGRect, left: Bool, right: Bool)], found: [TextTracker.Found]) {
+        reads += 1
+        readings.removeAll { $0.part == part }
+        readings.append((part, Reading(look: Patch(frame, part), lines: lines, found: found)))
+        var bytes = 0
+        for index in readings.indices.reversed() {
+            bytes += readings[index].reading.look.width * readings[index].reading.look.height * 4
+            if bytes > mostBytes {
+                readings.removeFirst(index + 1)
+                break
             }
         }
     }
