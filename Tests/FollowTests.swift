@@ -19,31 +19,8 @@ private func area(around text: String, at point: NSPoint) -> CGRect {
 // and with `header`, a dark bar 40 pixels tall over the top, as a page's header that stays put while the page scrolls.
 func makeLinesVideo(_ url: URL, frames: Int, header: Bool = false, lines: (Int) -> [(String, NSPoint)]) async throws {
     let width = 640, height = 360
-    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-    ])
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-    ])
-    writer.add(input)
-    writer.startWriting()
-    writer.startSession(atSourceTime: .zero)
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-    for frame in 0..<frames {
-        while !input.isReadyForMoreMediaData {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
-        let pixels = buffer!
-        CVPixelBufferLockBaseAddress(pixels, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    try await writeFrames(url, width: width, height: height, times: (0..<frames).map { CMTime(value: CMTimeValue($0), timescale: 20) }) { frame in
         NSColor.white.setFill()
         NSRect(x: 0, y: 0, width: width, height: height).fill()
         for (text, point) in lines(frame) {
@@ -54,13 +31,7 @@ func makeLinesVideo(_ url: URL, frames: Int, header: Bool = false, lines: (Int) 
             NSRect(x: 0, y: height - 40, width: width, height: 40).fill()
             NSAttributedString(string: "Checkout", attributes: [.font: font, .foregroundColor: NSColor.white]).draw(at: NSPoint(x: 20, y: height - 34))
         }
-        NSGraphicsContext.restoreGraphicsState()
-        CVPixelBufferUnlockBaseAddress(pixels, [])
-        adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 20))
     }
-    input.markAsFinished()
-    await writer.finishWriting()
-    if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
 }
 
 @Suite struct DrawnBoxPathTests {

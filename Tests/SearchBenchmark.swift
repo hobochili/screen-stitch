@@ -100,39 +100,10 @@ struct SearchBenchmark {
 // Writes a 2560×1600 video with a frame at each of `frames`, in 60ths of a second, as a screen recording has only where
 // something moved. `draw` paints the frame at a time in seconds, from the bottom left.
 private func writeVideo(_ url: URL, frames: [Int], draw: (Double) -> Void) async throws {
-    let width = 2560, height = 1600
-    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-    ])
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-    ])
-    writer.add(input)
-    writer.startWriting()
-    writer.startSession(atSourceTime: .zero)
-    for frame in Set(frames).sorted() {
-        while !input.isReadyForMoreMediaData {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
-        let pixels = buffer!
-        CVPixelBufferLockBaseAddress(pixels, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        draw(Double(frame) / 60)
-        NSGraphicsContext.restoreGraphicsState()
-        CVPixelBufferUnlockBaseAddress(pixels, [])
-        adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 60))
+    let frames = Set(frames).sorted()
+    try await writeFrames(url, width: 2560, height: 1600, times: frames.map { CMTime(value: CMTimeValue($0), timescale: 60) }) { index in
+        draw(Double(frames[index]) / 60)
     }
-    input.markAsFinished()
-    await writer.finishWriting()
-    if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
 }
 
 private func pointer(at time: Double) {

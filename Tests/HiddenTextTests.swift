@@ -500,16 +500,15 @@ import Vision
         #expect(model.hiddenTextStatus(model.hiddenText[0])?.hasPrefix("Found in") == true)
         #expect(!model.hiddenPlaces(in: model.clips[0]).isEmpty)
 
-        // The app shares this folder, so only copies made during the test count.
-        let covered = {
-            Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
-                .filter { $0.hasPrefix("screen-stitch-covered-") })
-        }
-        let before = try covered()
         let output = folder.file("out.mp4")
         model.encode(to: output)
+        // This export's own covered copies, since other tests' exports put theirs in the same temporary folder.
+        var copies: Set<URL> = []
         while model.isExporting {
-            try await Task.sleep(for: .milliseconds(100))
+            if let export = model.exports.last {
+                copies.formUnion(export.coverCopies + (export.job?.temporaryFiles ?? []).filter { $0.lastPathComponent.hasPrefix("screen-stitch-covered-") })
+            }
+            try await Task.sleep(for: .milliseconds(10))
         }
         if case let .failed(message) = model.state { Issue.record("\(message)") }
         let text = try readText(output)
@@ -529,7 +528,7 @@ import Vision
         #expect(model.staleNote(for: output)?.full == "“Order total” isn't redacted in the saved video. Combine again to redact it.")
         #expect(model.newsVideo?.standardizedFileURL == output.standardizedFileURL)
         // The covered copy is gone once the video is made.
-        #expect(try covered().subtracting(before).isEmpty)
+        #expect(!copies.isEmpty && copies.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 
     @Test func theSummaryOnlyCallsFoundTextHidden() {
@@ -674,88 +673,29 @@ import Vision
 // "Order total" stays put.
 private func makeScrollingChat(_ url: URL) async throws {
     let width = 1280, height = 720, fps = 20, frames = 60
-    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-    ])
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-    ])
-    writer.add(input)
-    writer.startWriting()
-    writer.startSession(atSourceTime: .zero)
-    let font = NSFont.systemFont(ofSize: 28)
-    for frame in 0..<frames {
-        while !input.isReadyForMoreMediaData {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
-        let pixels = buffer!
-        CVPixelBufferLockBaseAddress(pixels, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 28), .foregroundColor: NSColor.black]
+    try await writeFrames(url, width: width, height: height, times: (0..<frames).map { CMTime(value: CMTimeValue($0), timescale: CMTimeScale(fps)) }) { frame in
         NSColor(white: 0.97, alpha: 1).setFill()
         NSRect(x: 0, y: 0, width: width, height: height).fill()
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         NSAttributedString(string: "Order total $36.00", attributes: attributes).draw(at: NSPoint(x: 80, y: 600))
         // From below the bottom edge to above the top one, counted from the bottom.
         let y = -40 + Double(frame) / Double(frames - 1) * Double(height + 60)
         NSAttributedString(string: "Booked on the card ending 4242 today", attributes: attributes).draw(at: NSPoint(x: 420, y: y))
-        NSGraphicsContext.restoreGraphicsState()
-        CVPixelBufferUnlockBaseAddress(pixels, [])
-        adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
     }
-    input.markAsFinished()
-    await writer.finishWriting()
-    if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
 }
 
 // Every line read in every frame, carefully.
 // A 1280×720 white video at 20 frames a second, with each frame's lines of black text drawn at points from the bottom left.
 private func makeTextVideo(_ url: URL, frames: Int, lines: (Int) -> [(String, NSPoint)]) async throws {
     let width = 1280, height = 720
-    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-    ])
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
-    ])
-    writer.add(input)
-    writer.startWriting()
-    writer.startSession(atSourceTime: .zero)
     let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 28), .foregroundColor: NSColor.black]
-    for frame in 0..<frames {
-        while !input.isReadyForMoreMediaData {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        var buffer: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
-        let pixels = buffer!
-        CVPixelBufferLockBaseAddress(pixels, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    try await writeFrames(url, width: width, height: height, times: (0..<frames).map { CMTime(value: CMTimeValue($0), timescale: 20) }) { frame in
         NSColor.white.setFill()
         NSRect(x: 0, y: 0, width: width, height: height).fill()
         for (text, point) in lines(frame) {
             NSAttributedString(string: text, attributes: attributes).draw(at: point)
         }
-        NSGraphicsContext.restoreGraphicsState()
-        CVPixelBufferUnlockBaseAddress(pixels, [])
-        adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 20))
     }
-    input.markAsFinished()
-    await writer.finishWriting()
-    if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
 }
 
 // The average brightness, 0 to 255, of a rectangle measured from the top left, in one frame of a video.

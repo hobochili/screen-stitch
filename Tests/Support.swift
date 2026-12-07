@@ -1,5 +1,8 @@
+import AppKit
+import AVFoundation
 import Foundation
 import Testing
+import VideoToolbox
 
 // The run's own settings domain, since runs in other worktrees may be going at the same time and would clear it.
 private let testDomain = "local.screen-stitch.tests.\(ProcessInfo.processInfo.processIdentifier)"
@@ -95,6 +98,58 @@ func run(_ tool: URL, _ arguments: [String]) throws -> String {
         throw CommandError(description: "\(tool.lastPathComponent) failed: \(String(decoding: errors, as: UTF8.self))")
     }
     return String(decoding: output, as: UTF8.self)
+}
+
+struct VideoWriteFailure: Error, CustomStringConvertible {
+    let description: String
+}
+
+// Writes an H.264 .mov with a `width`×`height` frame at each of `times`, which `draw` paints into the current graphics
+// context, from the bottom left, given the frame's index. Throws with the writer's own error if it can't.
+func writeFrames(_ url: URL, width: Int, height: Int, times: [CMTime], draw: (Int) -> Void) async throws {
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    // The software encoder, since the hardware one fails partway through (-11800, from -17691) while other encodes,
+    // such as tests running alongside, keep it busy.
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        AVVideoEncoderSpecificationKey: [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false],
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+    ])
+    writer.add(input)
+    func failure(_ what: String) -> VideoWriteFailure {
+        let error = writer.error as NSError?, underlying = error?.userInfo[NSUnderlyingErrorKey] as? NSError
+        let why = error.map { "\($0.domain) \($0.code), \($0.localizedDescription)" + (underlying.map { ", from \($0.domain) \($0.code)" } ?? "") }
+            ?? "The writer gave no error. Its status is \(writer.status.rawValue)."
+        return VideoWriteFailure(description: "Couldn't write \(url.lastPathComponent): \(what). \(why)")
+    }
+    guard writer.startWriting() else { throw failure("it didn't start") }
+    writer.startSession(atSourceTime: .zero)
+    for (index, time) in times.enumerated() {
+        while !input.isReadyForMoreMediaData {
+            guard writer.status == .writing else { throw failure("it stopped before frame \(index)") }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard let pool = adaptor.pixelBufferPool else { throw failure("no pixel buffer pool at frame \(index)") }
+        var buffer: CVPixelBuffer?
+        let made = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard let pixels = buffer else { throw failure("the pool made no pixel buffer for frame \(index), CVReturn \(made)") }
+        CVPixelBufferLockBaseAddress(pixels, [])
+        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
+                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        draw(index)
+        NSGraphicsContext.restoreGraphicsState()
+        CVPixelBufferUnlockBaseAddress(pixels, [])
+        guard adaptor.append(pixels, withPresentationTime: time) else { throw failure("frame \(index) wasn't taken") }
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    guard writer.status == .completed else { throw failure("it didn't finish") }
 }
 
 // Makes a solid-color test video with FFmpeg, optionally with a tone, plus any extra output options.
