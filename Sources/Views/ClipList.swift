@@ -37,7 +37,7 @@ struct ClipListHeader: View {
                 .font(.headline)
                 .fixedSize()
             if !model.hasDraggedClips, model.clips.count > 1 {
-                Text("Drag clips to reorder them.")
+                Text("Drag clips to reorder them, or a thumbnail out of the window for its file.")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -287,13 +287,14 @@ struct ClipRow: View {
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 22, alignment: .trailing)
-            Button {
-                model.preview(clip)
-            } label: {
-                PreviewThumbnail(image: model.thumbnails[clip.id])
-            }
-            .buttonStyle(.plain)
-            .help("Preview")
+            PreviewThumbnail(image: model.thumbnails[clip.id])
+                .overlay(ClipFileInput(clip: clip, model: model, help: model.coversSomething(in: clip)
+                        ? "Click to preview. Drag out of the window for the clip's own file, which isn't redacted."
+                        : "Click to preview. Drag out of the window for the clip's own file."))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Preview")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.preview(clip) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: clip.name)
                     .lineLimit(1)
@@ -366,6 +367,93 @@ struct ClipRow: View {
             Divider()
             Button("Remove from List") { model.remove(targets) }
             Button("Move to Trash") { model.trashItems(targets) }
+        }
+    }
+}
+
+// Clicks and drags on a clip's thumbnail, in AppKit, since the list's own drag only reorders rows. A click previews the
+// clip, and a drag takes its file, or every selected clip's, out to another app. Like the tray, it takes the first click.
+struct ClipFileInput: NSViewRepresentable {
+    let clip: Clip
+    let model: StitchModel
+    let help: String
+
+    func makeNSView(context: Context) -> InputView {
+        InputView()
+    }
+
+    func updateNSView(_ view: InputView, context: Context) {
+        view.clip = clip
+        view.model = model
+        view.toolTip = help
+    }
+
+    final class InputView: NSView, NSDraggingSource {
+        var clip: Clip?
+        weak var model: StitchModel?
+        private var down: NSEvent?
+        private var dragged = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        // Dragging a file out leaves the window behind the app it's going to. A click without a drag brings it forward.
+        override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool { true }
+
+        // ⌘-, ⇧- and Control-clicks and right-clicks go through to the row, so the list picks rows and shows its menu
+        // here as it does elsewhere on the row.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            if let event = NSApp.currentEvent {
+                switch event.type {
+                case .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+                    return nil
+                case .leftMouseDown where !event.modifierFlags.isDisjoint(with: [.command, .shift, .control]):
+                    return nil
+                default:
+                    break
+                }
+            }
+            return super.hitTest(point)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let model, let clip else { return }
+            down = event
+            dragged = false
+            if !model.selection.contains(clip.id) {
+                model.selection = [clip.id]
+            }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard let model, let clip, !dragged else { return }
+            model.preview(clip)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let model, let clip, let down, !dragged,
+                  hypot(event.locationInWindow.x - down.locationInWindow.x, event.locationInWindow.y - down.locationInWindow.y) >= 3
+            else { return }
+            dragged = true
+            let clips = model.clipsToDrag(clip)
+            guard !clips.isEmpty else { return }
+            NSApp.preventWindowOrdering()
+            let byFile = Dictionary(clips.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+            let items = NSDraggingItem.files(clips.map(\.url), from: convert(down.locationInWindow, from: nil)) { url in
+                byFile[url].flatMap { model.thumbnails[$0.id] } ?? NSWorkspace.shared.icon(forFile: url.path)
+            } caption: { url in
+                byFile[url].map { model.coversSomething(in: $0) } == true ? "Not redacted" : nil
+            }
+            model.isDraggingOut = true
+            beginDraggingSession(with: items, event: down, source: self).animatesToStartingPositionsOnCancelOrFail = true
+        }
+
+        // Copied out to other apps, never moved, and not dropped back on this window as another clip.
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .outsideApplication ? .copy : []
+        }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            model?.isDraggingOut = false
         }
     }
 }

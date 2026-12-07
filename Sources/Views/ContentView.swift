@@ -117,7 +117,7 @@ struct ContentView: View {
         .dropDestination(for: URL.self) { urls, _ in
             model.drop(urls)
         } isTargeted: { targeted in
-            model.isDropTargeted = targeted && !model.isDraggingReady
+            model.isDropTargeted = targeted && !model.isDraggingOut
         }
         // Apart from the mode switch and Exports, the toolbar waits until there's a clip. Before then, the start screen and
         // the File menu offer the same things.

@@ -79,8 +79,8 @@ final class StitchModel {
     var ready: [RecentVideo] = []
     var readyPicks: Set<URL> = []
     @ObservationIgnored var readyAnchor: URL?
-    // Set while files are dragged out of the tray, so the window doesn't offer to take them back.
-    var isDraggingReady = false
+    // Set while files are dragged out of the tray or the clip list, so the window doesn't offer to take them back.
+    var isDraggingOut = false
     // Boxes drawn by hand over clips, by clip file, for what the text search doesn't find.
     var drawnBoxes: [URL: [DrawnBox]] = [:] {
         didSet {
@@ -902,6 +902,21 @@ final class StitchModel {
 
     var selectionHasClips: Bool {
         clips.contains { selection.contains($0.id) }
+    }
+
+    // What dragging a clip's thumbnail out takes: every selected clip in list order if it's one of them, or else just
+    // it. Clips whose files have gone are left out.
+    func clipsToDrag(_ clip: Clip) -> [Clip] {
+        let picked = selection.contains(clip.id) ? clips.filter { selection.contains($0.id) } : [clip]
+        return picked.filter { FileManager.default.fileExists(atPath: $0.url.path) }
+    }
+
+    // Whether a saved video covers anything in this clip that the clip's own file shows. A clip the text search hasn't
+    // finished with counts.
+    func coversSomething(in clip: Clip) -> Bool {
+        guard boxes(in: clip).isEmpty else { return true }
+        guard !activeHiddenText.isEmpty else { return false }
+        return hiddenTextTracks(for: clip).map { !$0.isEmpty } ?? true
     }
 
     // Takes rows out of the list and leaves their files alone. The notice can undo it, or move recordings made in this
