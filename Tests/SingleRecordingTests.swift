@@ -89,6 +89,21 @@ import Testing
         #expect(model.recentVideos.first?.duration.map { abs($0 - 1) < 0.1 } == true)
     }
 
+    // The recent list leaves out the tray's files, so one taken off the tray but kept shows up there.
+    @Test func aFileRemovedFromTheTrayJoinsTheRecentList() async throws {
+        let video = folder.file("take.mp4")
+        try Data().write(to: video)
+        model.addReady(video)
+        // Long enough for the refresh to read the folder.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.ready.count == 1 && model.recentVideos.isEmpty)
+        model.removeReady([video])
+        await settle { !model.recentVideos.isEmpty }
+        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
+        #expect(model.ready.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: video.path))
+    }
+
     // Any file in the list, a video or a screenshot, goes to the Trash and leaves the list straight away.
     @Test func trashingARecentFileTakesItOutOfTheList() throws {
         let screenshots = try TemporaryFolder()

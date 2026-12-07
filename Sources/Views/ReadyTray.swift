@@ -108,22 +108,34 @@ struct ReadyTile: View {
                 .strokeBorder(picked ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: picked ? 1.5 : 1)
         }
         .overlay(ReadyFileInput(file: file.url, model: model))
-        // Over the click and drag input, so pressing it never picks or drags the tile.
+        // Over the click and drag input, so pressing one never picks or drags the tile.
         .overlay(alignment: .bottomTrailing) {
             if hovering {
                 let files = model.readyToDrag(file.url)
-                Button { model.trashSaved(files) } label: {
-                    Image(systemName: "trash")
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                let them = files.count == 1 ? "" : " the \(files.count) picked files"
+                HStack(spacing: 0) {
+                    button("xmark", "Remove from List", help: "Remove\(them) from the list, and keep the file\(them.isEmpty ? "" : "s")") {
+                        model.removeReady(files)
+                    }
+                    button("trash", "Move to Trash", help: files.count == 1 ? "Move to Trash" : "Move\(them) to the Trash") {
+                        model.trashSaved(files)
+                    }
                 }
-                .buttonStyle(.borderless)
-                .help(files.count == 1 ? "Move to Trash" : "Move the \(files.count) picked files to the Trash")
-                .accessibilityLabel("Move to Trash")
                 .padding(3)
             }
         }
         .onHover { hovering = $0 }
+    }
+
+    private func button(_ symbol: String, _ label: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(help)
+        .accessibilityLabel(label)
     }
 
     // "Video · 1:52 · 4.2 MB" or "Screenshot · 0.3 MB".
@@ -221,6 +233,7 @@ struct ReadyFileInput: NSViewRepresentable {
                 menu.addItem(MenuAction("Check Redactions…") { model.checkHiddenText(in: file) })
             }
             menu.addItem(.separator())
+            menu.addItem(MenuAction("Remove from List") { model.removeReady(files) })
             menu.addItem(MenuAction("Move to Trash") { model.trashSaved(files) })
             return menu
         }

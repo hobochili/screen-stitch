@@ -385,12 +385,13 @@ both modes. It's there to drag into a web form, an email or a message.
 - Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
   or ⇧-click to pick more, then drag any picked file to take them all. They arrive oldest first, in the order you made
   them.
-- Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**,
-  and **Check Redactions…** for a video that redacts text or has boxes drawn on it.
+- Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share**, **Remove from List**
+  and **Move to Trash**, and **Check Redactions…** for a video that redacts text or has boxes drawn on it.
   **Copy** copies a lone screenshot as a picture too, for pages that take a paste.
-- **Move to Trash**, or the trash button that shows when you point at a file, takes it out of the list and anywhere else
-  it shows, such as the saved video's card. If the file is one of several picked, they all go. Put them back from the
-  Finder's Trash. A video you've added back in as a clip stays.
+- Point at a file for two buttons in its corner. **×** (**Remove from List**) takes it out of the list and leaves the file
+  where it is. The trash can (**Move to Trash**) also moves the file to the Trash, and takes it out of anywhere else it
+  shows, such as the saved video's card. Put it back from the Finder's Trash. If the file is one of several picked, both
+  act on them all. A video you've added back in as a clip isn't moved to the Trash.
 - **Show in Finder** shows them all, or just the picked ones.
 
 Dragging copies the file, so it stays where it is and in the list. A file you move or delete in the Finder drops off.
