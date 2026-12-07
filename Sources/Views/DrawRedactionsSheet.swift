@@ -102,7 +102,7 @@ struct DrawRedactionsSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             if !model.redactsText {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Redact Text is off, so clicked text isn't covered.")
+                    Text("Redact Text is off, so clicked text is covered only by its box.")
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Turn On") { model.redactsText = true }
@@ -118,7 +118,7 @@ struct DrawRedactionsSheet: View {
                         Button { redaction.remove(item, in: model) } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.borderless)
                             .foregroundStyle(.secondary)
-                            .help("Take it off the Redact Text list")
+                            .help("Take it off the Redact Text list, and its box off the clip")
                     }
                     clickedStatus(item, clip: clip)
                         .font(.caption)
@@ -130,26 +130,30 @@ struct DrawRedactionsSheet: View {
         .controlSize(.small)
     }
 
+    // Its box covers it from the click until the search covers it there.
     @ViewBuilder private func clickedStatus(_ item: ClickedText, clip: Clip) -> some View {
-        if let box = item.box, model.boxes(in: clip).contains(where: { $0.id == box }) {
-            Text("Covered by a box that follows it instead.")
-                .foregroundStyle(.secondary)
-        } else if !item.isListed {
-            Text(item.text.count < 2 ? "Too short to look for. Click the next word too." : "Adding it to the Redact Text list…")
+        let boxed = redaction.box(of: item, in: model) != nil
+        if !item.isListed {
+            Text(item.text.count >= 2 ? "Adding it to the Redact Text list…"
+                 : boxed ? "Too short to look for, so only its box covers it. Click the next word too."
+                 : "Too short to look for. Click the next word too.")
                 .foregroundStyle(.secondary)
         } else if !model.redactsText {
-            // The warning above says why it isn't covered.
+            // The warning above says what's covered.
             EmptyView()
         } else if let found = model.search(for: item, in: redaction) {
             if found.whereClicked {
                 Text(found.places == 1 ? "Found in 1 place in this clip" : "Found in \(found.places) places in this clip")
+                    .foregroundStyle(.secondary)
+            } else if boxed {
+                Text("Not found where you clicked, so its box covers it there.")
                     .foregroundStyle(.secondary)
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Not found where you clicked, so it may show.")
                         .foregroundStyle(.orange)
                     Button("Draw a Box") { redaction.drawBox(over: item, in: model) }
-                        .help("Cover it with a box that follows it")
+                        .help("Cover it with a box that follows it again")
                 }
             }
         } else if let failure = model.textSearches[clip.url]?.failure {
@@ -394,17 +398,11 @@ struct RedactionCanvas: View {
         return redaction.fraction(redaction.phrase(with: word).words.map(\.cover).reduce(CGRect.null) { $0.union($1) })
     }
 
-    // Clicked text on the frame it was clicked on: black while it's being looked for, and outlined in orange if the
-    // search didn't find it there. Once found, the search's own box covers it.
+    // Clicked text on the frame it was clicked on, outlined in orange if its box was deleted and the search didn't find
+    // it there. Otherwise its box or the search's own cover shows over it.
     @ViewBuilder private func clickedView(_ item: ClickedText, in size: CGSize) -> some View {
         let cover = redaction.fraction(item.cover)
-        let found = model.search(for: item, in: redaction)
-        if found == nil, model.redactsText || !item.isListed {
-            area(cover, in: size)
-                .fill(Color.black)
-                .overlay(area(cover, in: size).stroke(Color.accentColor, lineWidth: 1.5))
-                .allowsHitTesting(false)
-        } else if found?.whereClicked == false, item.box == nil {
+        if redaction.box(of: item, in: model) == nil, model.search(for: item, in: redaction)?.whereClicked == false {
             area(cover, in: size)
                 .stroke(Color.orange, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                 .allowsHitTesting(false)

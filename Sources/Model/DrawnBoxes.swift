@@ -20,6 +20,8 @@ struct DrawnBox: Identifiable, Hashable, Codable, Sendable {
     var drawnAt: Double?
     // Nil while it stays where it was drawn.
     var path: [Place]?
+    // The text clicked to draw it, so it comes off once the search covers that text where it was clicked.
+    var text: String?
 
     func covers(_ time: Double) -> Bool {
         time >= start && time <= end
@@ -63,10 +65,10 @@ extension StitchModel {
     // A new box covers the whole clip, since covering for too long is safer than too short. `time` is the frame it's
     // drawn on.
     @discardableResult
-    func drawBox(_ rect: CGRect, in clip: Clip, at time: Double = 0) -> UUID? {
+    func drawBox(_ rect: CGRect, in clip: Clip, at time: Double = 0, over text: String? = nil) -> UUID? {
         let rect = rect.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         guard !rect.isNull, rect.width > 0.002, rect.height > 0.002 else { return nil }
-        let box = DrawnBox(rect: rect, start: 0, end: clip.duration, drawnAt: time)
+        let box = DrawnBox(rect: rect, start: 0, end: clip.duration, drawnAt: time, text: text)
         drawnBoxes[clip.url, default: []].append(box)
         return box.id
     }
@@ -90,6 +92,31 @@ extension StitchModel {
         drawnBoxes[clip.url]?.removeAll { $0.id == id }
         if drawnBoxes[clip.url]?.isEmpty == true {
             drawnBoxes[clip.url] = nil
+        }
+    }
+
+    // Whether the search covers clicked text where it was clicked, over `rect` on the frame at `time`. The list may
+    // spell the text in another case.
+    func searchCovers(_ text: String, at time: Double, in rect: CGRect, clip: Clip, among texts: [String]) -> Bool {
+        guard let listed = texts.first(where: { $0.caseInsensitiveCompare(text) == .orderedSame }),
+              let tracks = textSearches[clip.url]?.found[listed] else { return false }
+        return tracks.contains { $0.overlaps(rect, at: time) }
+    }
+
+    func searchCovers(_ box: DrawnBox, in clip: Clip, among texts: [String]) -> Bool {
+        guard let text = box.text else { return false }
+        return searchCovers(text, at: box.drawnAt ?? box.start, in: box.rect, clip: clip, among: texts)
+    }
+
+    // Takes off each box over clicked text once the search covers that text where it was clicked, so the two covers
+    // don't both show. The search's cover follows the text from there.
+    func removeCoveredBoxes() {
+        let texts = activeHiddenText
+        guard !texts.isEmpty else { return }
+        for clip in clips {
+            for box in boxes(in: clip) where searchCovers(box, in: clip, among: texts) {
+                removeBox(box.id, from: clip)
+            }
         }
     }
 

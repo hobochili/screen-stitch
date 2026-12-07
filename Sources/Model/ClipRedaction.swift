@@ -13,7 +13,7 @@ struct ClickedText: Identifiable {
     var isListed = false
     // Whether clicking put it on the list, rather than finding it there, so it comes off again when it joins a phrase.
     var isNew = false
-    // The box drawn over it instead, when the search didn't find it where it was clicked.
+    // The box drawn over it as it was clicked, which comes off once the search covers it there.
     var box: UUID?
 
     var text: String { words.map(\.text).joined(separator: " ") }
@@ -167,14 +167,24 @@ final class ClipRedaction: Identifiable {
         return ((left?.words ?? []) + [word] + (right?.words ?? []), [left, right].compactMap { $0 })
     }
 
+    // Covers it straight away with a box that follows it, unless the search covers it there already.
     func click(_ word: Screenshot.Word, in model: StitchModel) {
         guard let time = wordsTime, !isClicked(word) else { return }
         let (phrase, joins) = phrase(with: word)
-        for join in joins where join.isListed && join.isNew {
-            model.removeHiddenText(join.text)
+        for join in joins {
+            if join.isListed && join.isNew {
+                model.removeHiddenText(join.text)
+            }
+            if let box = join.box {
+                model.removeBox(box, from: clip)
+            }
         }
         clicked.removeAll { item in joins.contains { $0.id == item.id } }
-        clicked.append(ClickedText(words: phrase, time: time))
+        var item = ClickedText(words: phrase, time: time)
+        if !model.searchCovers(item.text, at: time, in: fraction(item.cover), clip: clip, among: model.activeHiddenText) {
+            item.box = box(over: item, in: model)
+        }
+        clicked.append(item)
         listing?.cancel()
         listing = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.2))
@@ -196,21 +206,33 @@ final class ClipRedaction: Identifiable {
         }
     }
 
-    // Takes it off the Redact Text list, however it got there.
+    // Takes it off the Redact Text list, however it got there, and its box off the clip.
     func remove(_ item: ClickedText, in model: StitchModel) {
         if item.isListed {
             model.removeHiddenText(item.text)
         }
+        if let box = item.box {
+            model.removeBox(box, from: clip)
+        }
         clicked.removeAll { $0.id == item.id }
     }
 
-    // Covers it with a box that follows it, for text the search didn't find where it was clicked.
+    // Its box, unless that has come off.
+    func box(of item: ClickedText, in model: StitchModel) -> DrawnBox? {
+        item.box.flatMap { id in model.boxes(in: clip).first { $0.id == id } }
+    }
+
+    // Covers it with a box again, after its own was deleted.
     func drawBox(over item: ClickedText, in model: StitchModel) {
-        guard let index = clicked.firstIndex(where: { $0.id == item.id }),
-              let id = model.drawBox(fraction(item.cover), in: clip, at: item.time) else { return }
+        guard let index = clicked.firstIndex(where: { $0.id == item.id }), let id = box(over: item, in: model) else { return }
         clicked[index].box = id
         selected = id
+    }
+
+    private func box(over item: ClickedText, in model: StitchModel) -> UUID? {
+        guard let id = model.drawBox(fraction(item.cover), in: clip, at: item.time, over: item.text) else { return nil }
         model.follow(id, in: clip)
+        return id
     }
 }
 
@@ -230,13 +252,18 @@ extension StitchModel {
     }
 
     // What the search made of clicked text in its clip: nil while it's still to be looked for, and otherwise how many
-    // places it was found in, and whether one of them is where it was clicked.
+    // places it was found in, and whether one of them is where it was clicked. The list may spell it in another case.
     func search(for item: ClickedText, in redaction: ClipRedaction) -> (places: Int, whereClicked: Bool)? {
-        guard item.isListed, let tracks = textSearches[redaction.clip.url]?.found[item.text] else { return nil }
+        let text = hiddenText.first { $0.text.caseInsensitiveCompare(item.text) == .orderedSame }?.text ?? item.text
+        guard item.isListed, let tracks = textSearches[redaction.clip.url]?.found[text] else { return nil }
         let clicked = redaction.fraction(item.cover)
-        let whereClicked = tracks.contains { track in
-            (track.span(at: item.time) ?? track.box(at: item.time))?.intersects(clicked) ?? false
-        }
-        return (Self.places(of: tracks, duration: redaction.clip.duration).count, whereClicked)
+        return (Self.places(of: tracks, duration: redaction.clip.duration).count, tracks.contains { $0.overlaps(clicked, at: item.time) })
+    }
+}
+
+extension TextTrack {
+    // Whether its box is over `rect` at `time`, both as fractions of the frame.
+    func overlaps(_ rect: CGRect, at time: Double) -> Bool {
+        (span(at: time) ?? box(at: time))?.intersects(rect) ?? false
     }
 }
