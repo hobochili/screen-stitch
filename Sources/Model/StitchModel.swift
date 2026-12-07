@@ -1458,19 +1458,15 @@ final class StitchModel {
                     throw ProbeError(Self.searchFailureMessage(clip: failed.name, reason: reason))
                 }
                 var tracks: [UUID: [TextTrack]] = [:]
-                // Like the session, the save drops boxes whose clicked text the search covers where it was clicked.
-                var boxes: [UUID: [DrawnBox]] = [:]
                 for clip in clips {
                     guard let found = hiddenTextTracks(for: clip, texts: texts) else {
                         throw ProbeError("Couldn't look for text in “\(clip.name)”. Combine again to look once more.")
                     }
                     if !found.isEmpty { tracks[clip.id] = found }
-                    let kept = (export.boxes[clip.id] ?? []).filter { !searchCovers($0, in: clip, among: texts) }
-                    if !kept.isEmpty { boxes[clip.id] = kept }
                 }
-                export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, boxes: boxes, size: export.size)
+                export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, boxes: export.boxes, size: export.size)
 
-                let covering = clips.filter { tracks[$0.id] != nil || boxes[$0.id] != nil }
+                let covering = clips.filter { tracks[$0.id] != nil || export.boxes[$0.id] != nil }
                 let coverTotal = max(covering.reduce(0) { $0 + $1.duration }, 0.001)
                 // Split what's left of the bar now that it's known which clips need a covered copy.
                 let rest = Export.shares(searching: 0, redacting: covering.isEmpty ? 0 : coverTotal, total: export.duration).cover
@@ -1482,7 +1478,7 @@ final class StitchModel {
                     let copy = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-covered-\(UUID().uuidString).mov")
                     export.coverCopies.append(copy)
                     let before = done
-                    try await TextCover.write(clip.url, covering: tracks[clip.id] ?? [], drawn: boxes[clip.id] ?? [], to: copy, progress: { value in
+                    try await TextCover.write(clip.url, covering: tracks[clip.id] ?? [], drawn: export.boxes[clip.id] ?? [], to: copy, progress: { value in
                         Task { @MainActor in export.progress = searchShare + coverShare * (before + value * clip.duration) / coverTotal }
                     }, stop: stop, pause: export.coverPause)
                     done += clip.duration

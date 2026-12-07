@@ -85,7 +85,6 @@ import Testing
         redaction.click(try word("555-0142", in: redaction), in: model)
         #expect(redaction.clicked.map(\.text) == ["(512) 555-0142"])
         #expect(model.hiddenText.map(\.text) == ["call"])
-        #expect(model.boxes(in: clip).map(\.text) == ["(512) 555-0142"])
         #expect(model.boxes(in: clip).map(\.id) == [redaction.clicked[0].box])
         redaction.list(in: model)
         #expect(model.hiddenText.map(\.text) == ["call", "(512) 555-0142"])
@@ -99,12 +98,11 @@ import Testing
         redaction.click(try word("$36.00", in: redaction), in: model)
         redaction.list(in: model)
         #expect(redaction.clicked.map(\.text) == ["Call (512) 555-0142", "$36.00"])
-
-        #expect(model.boxes(in: clip).map(\.text) == ["Call (512) 555-0142", "$36.00"])
+        #expect(model.boxes(in: clip).map(\.id) == redaction.clicked.map(\.box))
 
         redaction.remove(redaction.clicked[0], in: model)
         #expect(model.hiddenText.map(\.text) == ["call", "$36.00"])
-        #expect(model.boxes(in: clip).map(\.text) == ["$36.00"])
+        #expect(model.boxes(in: clip).map(\.id) == redaction.clicked.map(\.box))
     }
 
     @Test func clickedTextIsFoundAndCoveredWhereItShows() async throws {
@@ -118,25 +116,19 @@ import Testing
         redaction.click(try word("555-0142", in: redaction), in: model)
         redaction.list(in: model)
         let item = try #require(redaction.clicked.first)
-        let clicked = try #require(redaction.box(of: item, in: model))
-        #expect(model.following[clicked.id] != nil)
-        // Boxes the search doesn't cover where they were drawn stay: one named for the text but drawn over another line,
-        // and one drawn by hand over the number.
-        let elsewhere = try #require(model.drawBox(redaction.fraction(try word("$36.00", in: redaction).cover), in: clip, at: 1,
-                                                   over: item.text))
-        let byHand = try #require(model.drawBox(redaction.fraction(item.cover), in: clip, at: 1))
-        for _ in 0..<2400 where model.boxes(in: clip).count > 2 {
+        for _ in 0..<2400 where model.search(for: item, in: redaction) == nil || !model.following.isEmpty {
             try await Task.sleep(for: .milliseconds(25))
         }
         let found = try #require(model.search(for: item, in: redaction))
         #expect(found.places == 1 && found.whereClicked)
-        // Once the search covers it where it was clicked, its box comes off, so the two don't both show.
-        #expect(model.boxes(in: clip).map(\.id) == [elsewhere, byHand])
-        #expect(redaction.box(of: item, in: model) == nil && model.following[clicked.id] == nil)
-        // Covered in the player from the first frame to the last, not only where it was clicked.
+        // Its box stays once the search covers it too, in case the search loses it in a frame.
+        let box = try #require(redaction.box(of: item, in: model))
+        #expect(model.boxes(in: clip).map(\.id) == [box.id] && box.path != nil)
+        // Covered in the player by both, from the first frame to the last, not only where it was clicked.
         let ink = redaction.fraction(item.words.map(\.rect).reduce(CGRect.null) { $0.union($1) })
         for time in [0, 1, 1.95] {
             #expect(model.textCovers(in: clip, at: time).contains { $0.contains(ink) }, "at \(time)")
+            #expect(box.covers(time) && box.rect(at: time).contains(ink), "at \(time)")
         }
         model.closeRedactions()
     }
@@ -152,7 +144,7 @@ import Testing
         redaction.click(try word("555-0142", in: redaction), in: model)
         let item = try #require(redaction.clicked.first)
         let box = try #require(model.boxes(in: clip).first)
-        #expect(item.box == box.id && box.text == "555-0142" && box.drawnAt == 1)
+        #expect(item.box == box.id && box.drawnAt == 1)
         #expect(box.rect == redaction.fraction(item.cover).intersection(CGRect(x: 0, y: 0, width: 1, height: 1)))
         #expect(model.following[box.id] != nil && redaction.selected == nil)
 
@@ -166,17 +158,15 @@ import Testing
         #expect(model.boxes(in: clip).isEmpty && model.following.isEmpty)
     }
 
-    // A video saved before the search finished still leaves out a box the search covers where it was clicked.
-    @Test func aSaveLeavesOutABoxTheSearchCovers() async throws {
+    // The saved video covers clicked text with its box as well as the search's cover.
+    @Test func aSaveKeepsTheBoxOfClickedTextTheSearchCovers() async throws {
         let clip = try Prober.probe(try await page().url, ffprobe: tools!.ffprobe)
         model.items = [.clip(clip)]
         let redaction = await paused(on: clip)
         defer { redaction.close() }
         redaction.click(try word("555-0142", in: redaction), in: model)
         redaction.list(in: model)
-        model.drawBox(CGRect(x: 0.6, y: 0.1, width: 0.2, height: 0.1), in: clip)
         model.stopFollowing()
-        #expect(model.boxes(in: clip).count == 2)
         let output = folder.file("out.mp4")
         model.encode(to: output)
         while model.isExporting {
@@ -186,6 +176,5 @@ import Testing
         let record = try #require(model.hiddenRecord(for: output))
         #expect(record.textPlaces.map(\.text) == ["555-0142"])
         #expect(record.drawnPlaces.count == 1)
-        #expect(model.boxes(in: clip).map(\.text) == [nil])
     }
 }

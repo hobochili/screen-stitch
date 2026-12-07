@@ -233,9 +233,10 @@ Without it, a click while the video plays only pauses it.
 box that follows it, as below. It also adds the word to the Redact Text list, as it was read, so the search covers it in
 every frame and every clip. Click the next word along to make the two one phrase, under one box. The list beside the
 player shows each one, and where the search found it is covered in the player too.
-- Once the search finds it where you clicked, its box comes off, and the search's cover takes over. If the search
-  doesn't find it there, the box stays. **Done** waits until the box has followed it through the clip or come off.
-- If you delete the box of text the search didn't find where you clicked, the text is outlined in orange. Click
+- The box stays for the whole clip, even where the search covers the word too, so a frame the search misses, such as
+  one blurred by scrolling, is still covered. Where both cover it, the two black boxes make one a little bigger.
+  **Done** waits until the box has followed it through the clip.
+- If you delete its box and the search didn't find it where you clicked, the text is outlined in orange. Click
   **Draw a Box** to cover it again.
 - Clicked text stays on the Redact Text list for later videos too. Click × beside it to take it off, with its box.
 - The search covers it only while Redact Text is on. If it's off, only its box does, and the list beside the player

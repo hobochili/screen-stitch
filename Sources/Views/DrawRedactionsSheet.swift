@@ -130,7 +130,6 @@ struct DrawRedactionsSheet: View {
         .controlSize(.small)
     }
 
-    // Its box covers it from the click until the search covers it there.
     @ViewBuilder private func clickedStatus(_ item: ClickedText, clip: Clip) -> some View {
         let boxed = redaction.box(of: item, in: model) != nil
         if !item.isListed {

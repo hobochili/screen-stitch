@@ -404,8 +404,6 @@ extension StitchModel {
     // Searches one clip at a time, in searchWants' order. While recording, searches and FFmpeg carry on in the background
     // band and redacting waits, so capture keeps the processors and video encoder it needs.
     func updateSearches() {
-        // This runs whenever the list changes or a search ends, the times the search can come to cover a box's text.
-        removeCoveredBoxes()
         let wanted = searchWants
         let urls = Set(wanted.map(\.clip.url))
         for (url, search) in textSearches where search.isBusy && !urls.contains(url) {

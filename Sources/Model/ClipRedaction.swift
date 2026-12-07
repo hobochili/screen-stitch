@@ -13,7 +13,8 @@ struct ClickedText: Identifiable {
     var isListed = false
     // Whether clicking put it on the list, rather than finding it there, so it comes off again when it joins a phrase.
     var isNew = false
-    // The box drawn over it as it was clicked, which comes off once the search covers it there.
+    // The box drawn over it as it was clicked. It stays even where the search covers the text too, in case the search
+    // loses it in a frame.
     var box: UUID?
 
     var text: String { words.map(\.text).joined(separator: " ") }
@@ -167,7 +168,6 @@ final class ClipRedaction: Identifiable {
         return ((left?.words ?? []) + [word] + (right?.words ?? []), [left, right].compactMap { $0 })
     }
 
-    // Covers it straight away with a box that follows it, unless the search covers it there already.
     func click(_ word: Screenshot.Word, in model: StitchModel) {
         guard let time = wordsTime, !isClicked(word) else { return }
         let (phrase, joins) = phrase(with: word)
@@ -181,9 +181,7 @@ final class ClipRedaction: Identifiable {
         }
         clicked.removeAll { item in joins.contains { $0.id == item.id } }
         var item = ClickedText(words: phrase, time: time)
-        if !model.searchCovers(item.text, at: time, in: fraction(item.cover), clip: clip, among: model.activeHiddenText) {
-            item.box = box(over: item, in: model)
-        }
+        item.box = box(over: item, in: model)
         clicked.append(item)
         listing?.cancel()
         listing = Task { [weak self] in
@@ -217,7 +215,7 @@ final class ClipRedaction: Identifiable {
         clicked.removeAll { $0.id == item.id }
     }
 
-    // Its box, unless that has come off.
+    // Its box, unless that was deleted.
     func box(of item: ClickedText, in model: StitchModel) -> DrawnBox? {
         item.box.flatMap { id in model.boxes(in: clip).first { $0.id == id } }
     }
@@ -230,7 +228,7 @@ final class ClipRedaction: Identifiable {
     }
 
     private func box(over item: ClickedText, in model: StitchModel) -> UUID? {
-        guard let id = model.drawBox(fraction(item.cover), in: clip, at: item.time, over: item.text) else { return nil }
+        guard let id = model.drawBox(fraction(item.cover), in: clip, at: item.time) else { return nil }
         model.follow(id, in: clip)
         return id
     }
