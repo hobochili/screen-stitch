@@ -202,7 +202,7 @@ struct SingleVideoCard: View {
                         if export.record?.isEmpty == false {
                             Button("Check Redactions…") { model.checkHiddenText(in: export) }
                         }
-                        Button { model.trashRecent(export.output) } label: {
+                        Button { model.trashSaved([export.output]) } label: {
                             Image(systemName: "trash")
                         }
                         .help("Move to Trash")
@@ -397,7 +397,7 @@ struct RecentVideoRow: View {
             }
             .buttonStyle(.borderless)
             .help("Show in Finder")
-            Button { model.trashRecent(video.url) } label: {
+            Button { model.trashSaved([video.url]) } label: {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
@@ -411,7 +411,7 @@ struct RecentVideoRow: View {
             ShareLink("Share…", item: video.url)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([video.url]) }
             Divider()
-            Button("Move to Trash") { model.trashRecent(video.url) }
+            Button("Move to Trash") { model.trashSaved([video.url]) }
         }
     }
 

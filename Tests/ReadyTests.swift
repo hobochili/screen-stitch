@@ -92,7 +92,7 @@ private let picture: CGImage = {
         #expect(model.readyPicks == [files[0], files[3], files[2]])
         #expect(model.readyToDrag(files[0]) == [files[2], files[3], files[0]])
         // A file that's gone is no longer picked.
-        model.trashReady([files[3]])
+        model.trashSaved([files[3]])
         #expect(model.readyPicks == [files[0], files[2]])
     }
 
@@ -117,9 +117,42 @@ private let picture: CGImage = {
             if url.lastPathComponent == "stuck.png" { throw CocoaError(.fileWriteNoPermission) }
             return nil
         }
-        model.trashReady(Array(files.dropFirst()))
+        model.trashSaved(Array(files.dropFirst()))
         #expect(model.readyFiles == [files[0], files[1]])
-        #expect(model.warning == "Couldn't move to the Trash: stuck.png")
+        #expect(model.warning?.hasPrefix("Couldn't move “stuck.png” to the Trash: ") == true)
+        model.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
+        model.trashSaved(files.dropLast())
+        #expect(model.warning == "Couldn't move “keep.png” and “stuck.png” to the Trash.")
+    }
+
+    // The bar's Saved line and the session's own record of the video go with it, so neither offers a file that's gone.
+    @Test func trashingTheSavedVideoClearsTheBar() throws {
+        let video = try file("Demo.mp4")
+        model.sessionOutputs = [video]
+        model.addReady(video)
+        model.state = .done(output: video, outputBytes: 1, inputBytes: 2)
+        model.moveToTrash = { try FileManager.default.removeItem(at: $0); return nil }
+        model.trashSaved([video])
+        #expect(model.ready.isEmpty)
+        #expect(model.sessionOutputs.isEmpty)
+        #expect(model.state == .idle)
+        #expect(model.newsVideo == nil)
+        #expect(model.warning == nil)
+    }
+
+    // Only the session's saved files go. One that's been added back in as a clip stays, so the list doesn't lose it.
+    @Test func aFileThatsAClipStays() throws {
+        let video = try file("Demo.mp4"), shot = try file("shot.png")
+        model.addReady(video)
+        model.addReady(shot)
+        model.items = [.clip(Clip(url: video, date: Date(), duration: 5, width: 640, height: 360, videoStream: 0,
+                                  audioStreams: 0, fileSize: 0))]
+        var trashed: [URL] = []
+        model.moveToTrash = { trashed.append($0); return nil }
+        model.trashSaved([video, shot])
+        #expect(trashed == [shot])
+        #expect(model.readyFiles == [video])
+        #expect(model.warning == "Couldn't move “Demo.mp4” to the Trash, since it's also a clip.")
     }
 
     @Test func clearingNamesTheScreenshotsAndCanTrashThem() throws {

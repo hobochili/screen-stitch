@@ -102,10 +102,10 @@ import Testing
             try FileManager.default.removeItem(at: url)
             return nil
         }
-        model.trashRecent(screenshot)
+        model.trashSaved([screenshot])
         #expect(trashed == [screenshot.standardizedFileURL])
         #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
-        model.trashRecent(video)
+        model.trashSaved([video])
         #expect(model.recentVideos.isEmpty)
         #expect(model.warning == nil)
     }
@@ -115,7 +115,7 @@ import Testing
         try Data().write(to: video)
         model.recentVideos = StitchModel.videos(in: folder.url, screenshots: folder.url)
         model.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
-        model.trashRecent(video)
+        model.trashSaved([video])
         #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
         #expect(model.warning?.hasPrefix("Couldn't move “take.mp4” to the Trash") == true)
     }
@@ -127,7 +127,7 @@ import Testing
         let output = try #require(savedOutput)
         model.moveToTrash = { try FileManager.default.removeItem(at: $0); return nil }
         #expect(model.readyFiles == [output.standardizedFileURL])
-        model.trashRecent(output)
+        model.trashSaved([output])
         #expect(model.singleExport == nil)
         #expect(model.readyFiles.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: output.path))

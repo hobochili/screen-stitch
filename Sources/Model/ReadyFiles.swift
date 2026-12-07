@@ -89,19 +89,52 @@ extension StitchModel {
         })
     }
 
-    func trashReady(_ files: [URL]) {
-        var failed: [URL] = []
-        for file in files {
+    // Each file goes from the tray, the recent list, the saved card and the bar at once. One that's also a clip stays,
+    // so the clip list never loses its file.
+    func trashSaved(_ files: [URL]) {
+        let clipFiles = Set(clips.map(\.url.standardizedFileURL)).union(clipsInUse.map(\.standardizedFileURL))
+        var trashed: [URL] = [], kept: [URL] = []
+        var failure: Error?
+        for file in files.map(\.standardizedFileURL) {
+            if clipFiles.contains(file) {
+                kept.append(file)
+                continue
+            }
             do {
                 _ = try moveToTrash(file)
+                log("Moved “\(file.lastPathComponent)” to the Trash")
+                trashed.append(file)
             } catch {
-                failed.append(file)
+                kept.append(file)
+                failure = failure ?? error
             }
         }
-        removeReady(files.filter { !failed.contains($0) })
-        if !failed.isEmpty {
-            warning = "Couldn't move to the Trash: \(failed.map(\.lastPathComponent).joined(separator: ", "))"
+        forgetTrashed(trashed)
+        guard !kept.isEmpty else { return }
+        let names = kept.map { "“\($0.lastPathComponent)”" }.formatted(.list(type: .and))
+        let reason = switch (failure, kept.count) {
+        case let (failure?, 1): ": \(failure.localizedDescription)"
+        case (nil, 1): ", since it's also a clip."
+        case (nil, _): ", since they're also clips."
+        default: "."
         }
+        warning = "Couldn't move \(names) to the Trash\(reason)"
+    }
+
+    private func forgetTrashed(_ files: [URL]) {
+        guard !files.isEmpty else { return }
+        let gone = Set(files)
+        recentVideos.removeAll { gone.contains($0.url) }
+        sessionOutputs.removeAll { gone.contains($0) }
+        files.forEach { videoThumbnails[$0] = nil }
+        if let output = singleExport?.output.standardizedFileURL, gone.contains(output) {
+            singleExport = nil
+        }
+        if case let .done(output, _, _) = state, gone.contains(output.standardizedFileURL) {
+            state = .idle
+        }
+        removeReady(files)
+        refreshRecentVideos()
     }
 
     // The editor's Save, Copy and Delete, which put the screenshot in the tray or take it out.

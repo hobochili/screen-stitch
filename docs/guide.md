@@ -388,6 +388,9 @@ both modes. It's there to drag into a web form, an email or a message.
 - Double-click a file to open it. Right-click for **Open**, **Show in Finder**, **Copy**, **Share** and **Move to Trash**,
   and **Check Redactions…** for a video that redacts text or has boxes drawn on it.
   **Copy** copies a lone screenshot as a picture too, for pages that take a paste.
+- **Move to Trash**, or the trash button that shows when you point at a file, takes it out of the list and anywhere else
+  it shows, such as the saved video's card. If the file is one of several picked, they all go. Put them back from the
+  Finder's Trash. A video you've added back in as a clip stays.
 - **Show in Finder** shows them all, or just the picked ones.
 
 Dragging copies the file, so it stays where it is and in the list. A file you move or delete in the Finder drops off.

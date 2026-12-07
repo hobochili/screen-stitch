@@ -75,26 +75,6 @@ extension StitchModel {
         }
     }
 
-    // Moves a recent video or screenshot, or the saved card's video, to the Trash, where it can be put back. Its row
-    // or tile goes at once, and the card goes if it showed the file.
-    func trashRecent(_ url: URL) {
-        let url = url.standardizedFileURL
-        do {
-            _ = try moveToTrash(url)
-            log("Moved “\(url.lastPathComponent)” to the Trash")
-        } catch {
-            warning = "Couldn't move “\(url.lastPathComponent)” to the Trash: \(error.localizedDescription)"
-            return
-        }
-        recentVideos.removeAll { $0.url == url }
-        removeReady([url])
-        videoThumbnails[url] = nil
-        if singleExport?.output.standardizedFileURL == url {
-            singleExport = nil
-        }
-        refreshRecentVideos()
-    }
-
     func checkHiddenText(in export: Export) {
         guard let record = export.record else { return }
         let review = HiddenTextReview(video: export.output, record: record)

@@ -63,6 +63,7 @@ struct ReadyTray: View {
 struct ReadyTile: View {
     @Environment(StitchModel.self) private var model
     let file: RecentVideo
+    @State private var hovering = false
 
     var body: some View {
         let picked = model.readyPicks.contains(file.url)
@@ -107,6 +108,22 @@ struct ReadyTile: View {
                 .strokeBorder(picked ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: picked ? 1.5 : 1)
         }
         .overlay(ReadyFileInput(file: file.url, model: model))
+        // Over the click and drag input, so pressing it never picks or drags the tile.
+        .overlay(alignment: .bottomTrailing) {
+            if hovering {
+                let files = model.readyToDrag(file.url)
+                Button { model.trashSaved(files) } label: {
+                    Image(systemName: "trash")
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(files.count == 1 ? "Move to Trash" : "Move the \(files.count) picked files to the Trash")
+                .accessibilityLabel("Move to Trash")
+                .padding(3)
+            }
+        }
+        .onHover { hovering = $0 }
     }
 
     // "Video · 1:52 · 4.2 MB" or "Screenshot · 0.3 MB".
@@ -204,7 +221,7 @@ struct ReadyFileInput: NSViewRepresentable {
                 menu.addItem(MenuAction("Check Redactions…") { model.checkHiddenText(in: file) })
             }
             menu.addItem(.separator())
-            menu.addItem(MenuAction("Move to Trash") { model.trashReady(files) })
+            menu.addItem(MenuAction("Move to Trash") { model.trashSaved(files) })
             return menu
         }
     }
