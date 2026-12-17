@@ -96,6 +96,51 @@ private let picture: CGImage = {
         #expect(model.readyPicks == [files[0], files[2]])
     }
 
+    @Test func clickingAFilesPicturePreviewsItAndPicksIt() throws {
+        let files = try ["1.png", "2.png"].map(file)
+        files.forEach(model.addReady)
+        var opened = 0
+        model.showQuickLookPanel = { opened += 1 }
+        let input = ReadyFileInput.InputView(frame: CGRect(x: 0, y: 0, width: 250, height: 57))
+        input.model = model
+        input.pictureEdge = 83
+        func click(_ file: URL, x: CGFloat, _ flags: NSEvent.ModifierFlags = []) {
+            input.file = file
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 28), modifierFlags: flags, timestamp: 0,
+                                               windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                type == .leftMouseDown ? input.mouseDown(with: event) : input.mouseUp(with: event)
+            }
+        }
+        // Beside the picture, or with ⌘ or ⇧ held, a click only picks.
+        click(files[0], x: 150)
+        click(files[1], x: 30, .command)
+        click(files[0], x: 30, .shift)
+        #expect(model.readyPicks == Set(files))
+        #expect(opened == 0)
+        click(files[1], x: 30)
+        #expect(model.readyPicks == [files[1]])
+        #expect(opened == 1)
+        #expect(model.quickLookItems == [files[1]])
+        // Space, or picking a clip, has Quick Look show the clips again.
+        let clip = Clip(url: try file("clip.mov"), date: Date(timeIntervalSince1970: 0), duration: 5, width: 1920, height: 1080,
+                        videoStream: 0, audioStreams: 0, fileSize: 0)
+        model.items = [.clip(clip)]
+        #expect(model.toggleQuickLook())
+        #expect(model.quickLookItems == [clip.url])
+        click(files[0], x: 30)
+        #expect(model.quickLookItems == [files[0]])
+        model.selection = []
+        #expect(model.quickLookItems.isEmpty)
+        model.preview(clip)
+        #expect(model.quickLookItems == [clip.url])
+        // Clicking the thumbnail of a clip that's already selected shows it again.
+        click(files[1], x: 30)
+        model.preview(clip)
+        #expect(model.quickLookItems == [clip.url])
+        #expect(opened == 6)
+    }
+
     @Test func copyingPutsTheFilesOnTheClipboardAndALoneScreenshotAsAPicture() throws {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }

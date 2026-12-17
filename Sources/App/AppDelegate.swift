@@ -107,8 +107,9 @@ extension AppDelegate: @preconcurrency QLPreviewPanelDataSource, @preconcurrency
         return items.indices.contains(index) ? items[index] as NSURL : nil
     }
 
+    // Ready to Attach's files aren't rows, so ↑ and ↓ are left to Quick Look while it shows them.
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        guard event.type == .keyDown else { return false }
+        guard event.type == .keyDown, model.quickLookFiles == nil else { return false }
         switch Int(event.keyCode) {
         case kVK_UpArrow: model.moveSelection(by: -1)
         case kVK_DownArrow: model.moveSelection(by: 1)

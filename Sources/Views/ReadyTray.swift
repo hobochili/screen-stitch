@@ -64,17 +64,18 @@ struct ReadyTile: View {
     @Environment(StitchModel.self) private var model
     let file: RecentVideo
     @State private var hovering = false
+    private static let padding: CGFloat = 6, pictureWidth: CGFloat = 72, spacing: CGFloat = 10
 
     var body: some View {
         let picked = model.readyPicks.contains(file.url)
-        HStack(spacing: 10) {
+        HStack(spacing: Self.spacing) {
             ZStack {
                 Color.black
                 if let image = model.videoThumbnails[file.url] {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: 72, height: 45)
+                        .frame(width: Self.pictureWidth, height: 45)
                 }
                 if !file.isScreenshot {
                     Image(systemName: "play.fill")
@@ -84,7 +85,7 @@ struct ReadyTile: View {
                         .background(Color.black.opacity(0.5), in: Circle())
                 }
             }
-            .frame(width: 72, height: 45)
+            .frame(width: Self.pictureWidth, height: 45)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             // Two lines, since the names the app gives differ only at the end.
             VStack(alignment: .leading, spacing: 2) {
@@ -100,14 +101,14 @@ struct ReadyTile: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(6)
+        .padding(Self.padding)
         .frame(width: 250)
         .background(picked ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(picked ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: picked ? 1.5 : 1)
         }
-        .overlay(ReadyFileInput(file: file.url, model: model))
+        .overlay(ReadyFileInput(file: file.url, model: model, pictureEdge: Self.padding + Self.pictureWidth + Self.spacing / 2))
         // Over the click and drag input, so pressing one never picks or drags the tile.
         .overlay(alignment: .bottomTrailing) {
             if hovering {
@@ -150,6 +151,8 @@ struct ReadyTile: View {
 struct ReadyFileInput: NSViewRepresentable {
     let file: URL
     let model: StitchModel
+    // How far from the tile's left edge a click counts as on its picture.
+    let pictureEdge: CGFloat
 
     func makeNSView(context: Context) -> InputView {
         InputView()
@@ -158,15 +161,19 @@ struct ReadyFileInput: NSViewRepresentable {
     func updateNSView(_ view: InputView, context: Context) {
         view.file = file
         view.model = model
-        view.toolTip = "\(file.lastPathComponent)\nDouble-click to open it. Drag it into a form or a message."
+        view.pictureEdge = pictureEdge
+        view.toolTip = "\(file.lastPathComponent)\nClick the picture to preview it, or double-click to open it. "
+            + "Drag it into a form or a message."
     }
 
     final class InputView: NSView, NSDraggingSource {
         var file: URL?
         weak var model: StitchModel?
+        var pictureEdge: CGFloat = 0
         private var down: NSEvent?
         private var wasPicked = false
         private var dragged = false
+        private var previews = false
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -185,15 +192,23 @@ struct ReadyFileInput: NSViewRepresentable {
             } else if !wasPicked {
                 model.pick(file, .only)
             }
+            previews = event.clickCount == 1 && event.modifierFlags.isDisjoint(with: [.command, .shift, .control])
+                && convert(event.locationInWindow, from: nil).x < pictureEdge
             if event.clickCount == 2 {
                 NSWorkspace.shared.open(file)
             }
         }
 
-        // A picked file clicked without dragging becomes the only one picked, as in the Finder.
+        // A picked file clicked without dragging becomes the only one picked, as in the Finder. A plain click on the
+        // picture also previews it.
         override func mouseUp(with event: NSEvent) {
-            guard let model, let file, !dragged, wasPicked, event.modifierFlags.isDisjoint(with: [.command, .shift]) else { return }
-            model.pick(file, .only)
+            guard let model, let file, !dragged else { return }
+            if wasPicked, event.modifierFlags.isDisjoint(with: [.command, .shift]) {
+                model.pick(file, .only)
+            }
+            if previews {
+                model.previewReady(file)
+            }
         }
 
         override func mouseDragged(with event: NSEvent) {

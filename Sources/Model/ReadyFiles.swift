@@ -22,6 +22,12 @@ extension StitchModel {
         readyFiles.append(file)
     }
 
+    // Clicking a file's picture opens Quick Look on it, as clicking a clip's thumbnail does.
+    func previewReady(_ file: URL) {
+        quickLookFiles = [file]
+        showQuickLook()
+    }
+
     func removeReady(_ files: [URL]) {
         let files = Set(files.map(\.standardizedFileURL))
         readyFiles.removeAll { files.contains($0) }

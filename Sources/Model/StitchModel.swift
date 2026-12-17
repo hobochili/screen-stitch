@@ -109,9 +109,23 @@ final class StitchModel {
     }
     var selection: Set<UUID> = [] {
         didSet {
+            if selection != oldValue {
+                quickLookFiles = nil
+            }
             if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
                 QLPreviewPanel.shared().reloadData()
             }
+        }
+    }
+    // Ready to Attach's files, which Quick Look shows in place of the selected rows after a click on one's picture.
+    @ObservationIgnored var quickLookFiles: [URL]?
+    // Tests replace it, so no panel opens.
+    @ObservationIgnored var showQuickLookPanel: () -> Void = {
+        let panel = QLPreviewPanel.shared()!
+        if panel.isVisible {
+            panel.reloadData()
+        } else {
+            panel.makeKeyAndOrderFront(nil)
         }
     }
     var outputSize = (StitchModel.defaults.object(forKey: "outputSize") as? Int).flatMap { OutputSize(rawValue: $0) } ?? .p1080 {
@@ -837,13 +851,17 @@ final class StitchModel {
     // Clicking a thumbnail opens Quick Look on that clip, the same window Space opens.
     func preview(_ clip: Clip) {
         selection = [clip.id]
+        quickLookFiles = nil
         showQuickLook()
     }
 
     // Quick Look shows the selected rows in list order, like the Finder: clips as they are, title cards as a picture of
     // the card. Space opens and closes it.
     var quickLookItems: [URL] {
-        items.filter { selection.contains($0.id) }.compactMap { item in
+        if let quickLookFiles {
+            return quickLookFiles
+        }
+        return items.filter { selection.contains($0.id) }.compactMap { item in
             switch item {
             case let .clip(clip): clip.url
             case let .card(card): cardPicture(card)
@@ -874,17 +892,13 @@ final class StitchModel {
         if selection.isEmpty {
             selection = [first.id]
         }
+        quickLookFiles = nil
         showQuickLook()
         return true
     }
 
-    private func showQuickLook() {
-        let panel = QLPreviewPanel.shared()!
-        if panel.isVisible {
-            panel.reloadData()
-        } else {
-            panel.makeKeyAndOrderFront(nil)
-        }
+    func showQuickLook() {
+        showQuickLookPanel()
     }
 
     // ↑ and ↓ while Quick Look is open move the selection, as they do in the list.
