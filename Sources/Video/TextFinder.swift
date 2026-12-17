@@ -946,7 +946,7 @@ enum TextFinder {
         // line is cut or the band spans the frame.
         for _ in 0..<4 where !parts.isEmpty {
             var cut: [(line: CGRect, part: CGRect, left: Bool, right: Bool)] = []
-            for part in parts {
+            for part in parts.compactMap({ readable($0, width: width, height: height) }) {
                 let kind = (level == .fast ? "fast " : "accurate ") + (part == whole ? "whole" : "part")
                 if let frame, let memory, let reading = memory.reading(of: part, in: frame) {
                     SearchStats.count("reused " + kind)
@@ -1027,6 +1027,23 @@ enum TextFinder {
             }, width: width, height: height)
         }
         return found
+    }
+
+    // Vision refuses a picture 2 pixels or less across, such as a change clipped to the edge of the area being re-read.
+    // A part that thin grows to 3 pixels within the frame, and a frame that thin has nothing to read.
+    static func readable(_ part: CGRect, width: Double, height: Double) -> CGRect? {
+        let least = 3.0
+        var part = part.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard width >= least, height >= least, !part.isNull else { return nil }
+        if part.width < least {
+            let x = Double(Int(min(part.minX, width - least)) / 4 * 4)
+            part = CGRect(x: x, y: part.minY, width: max(part.maxX, x + least) - x, height: part.height)
+        }
+        if part.height < least {
+            let y = min(part.minY, height - least).rounded(.down)
+            part = CGRect(x: part.minX, y: y, width: part.width, height: max(part.maxY, y + least) - y)
+        }
+        return part
     }
 
     // The bands to read again around lines cut by the side of a part: the part's width and `largestRead` further on

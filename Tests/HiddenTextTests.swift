@@ -774,19 +774,20 @@ private func readText(_ url: URL) throws -> [String] {
 }
 
 @Suite struct TileTests {
-    // A white 1600×1000 frame with 20-point black text at points from the bottom left, and grey rectangles over it.
-    private func frame(_ lines: [(String, NSPoint)], grey: [NSRect] = []) -> CVPixelBuffer {
+    // A white frame, 1600×1000 unless given, with 20-point black text at points from the bottom left, and grey
+    // rectangles over it.
+    private func frame(_ lines: [(String, NSPoint)], grey: [NSRect] = [], width: Int = 1600, height: Int = 1000) -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 1600, 1000, kCVPixelFormatType_32BGRA, nil, &buffer)
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
         let pixels = buffer!
         CVPixelBufferLockBaseAddress(pixels, [])
-        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: 1600, height: 1000, bitsPerComponent: 8,
+        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
                                 bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         NSColor.white.setFill()
-        NSRect(x: 0, y: 0, width: 1600, height: 1000).fill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 20), .foregroundColor: NSColor.black]
         for (text, point) in lines {
             NSAttributedString(string: text, attributes: attributes).draw(at: point)
@@ -905,6 +906,33 @@ private func readText(_ url: URL) throws -> [String] {
         let text = "1234 West Elm Street Apartment 12, Minneapolis, MN 55407"
         var reader = ChangeReader(level: .accurate, tiles: TextFinder.tiles(width: 1600, height: 1000))
         #expect(try reader.read([text], in: frame([(text, NSPoint(x: 300, y: 500))])).count == 1)
+    }
+
+    // Re-reading clips each change to the area around the text, so a change that reaches 2 pixels into that area is a
+    // crop 2 pixels tall. Vision refuses a picture that thin, so it's read 3 pixels tall and the search carries on.
+    @Test func aChangeJustInsideTheAreaReadsAgainWithoutFailing() throws {
+        var reader = ChangeReader(level: .accurate, tiles: TextFinder.tiles(width: 1600, height: 1000))
+        let card = ("Card 4242", NSPoint(x: 100, y: 300))
+        #expect(try reader.read(["4242"], in: frame([card])).count == 1)
+        // The grey's squares and those around them reach down to 576 pixels from the top, and the area starts at 574.
+        let found = try reader.read(["4242"], in: frame([card], grey: [NSRect(x: 700, y: 480, width: 60, height: 20)]),
+                                    within: CGRect(x: 0, y: 0.575, width: 1, height: 0.4))
+        #expect(found.count == 1)
+        #expect(reader.lastRead == [CGRect(x: 544, y: 574, width: 352, height: 2)])
+    }
+
+    // A part too thin for Vision grows to 3 pixels within the frame, and a frame that thin has nothing to read.
+    @Test func partsTooThinForVisionGrowWithinTheFrame() throws {
+        let buffer = frame([("Card 4242", NSPoint(x: 100, y: 900))], width: 1920, height: 1080)
+        let slivers = [CGRect(x: 108, y: 499, width: 1704, height: 2), CGRect(x: 100, y: 1079, width: 1500, height: 1),
+                       CGRect(x: 1919, y: 0, width: 1, height: 1080)]
+        let found = try TextFinder.recognize(["4242"], in: buffer, level: .accurate,
+                                             tiles: slivers + [CGRect(x: 0, y: 0, width: 960, height: 648)])
+        #expect(found.count == 1)
+        #expect(TextFinder.readable(slivers[0], width: 1920, height: 1080) == CGRect(x: 108, y: 499, width: 1704, height: 3))
+        #expect(TextFinder.readable(slivers[1], width: 1920, height: 1080) == CGRect(x: 100, y: 1077, width: 1500, height: 3))
+        #expect(TextFinder.readable(slivers[2], width: 1920, height: 1080) == CGRect(x: 1916, y: 0, width: 4, height: 1080))
+        #expect(TextFinder.readable(CGRect(x: 0, y: 0, width: 1920, height: 2), width: 1920, height: 2) == nil)
     }
 
     // Red on grey can be as bright as the grey, so a change is judged by each colour.
