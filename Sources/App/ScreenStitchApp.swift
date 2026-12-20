@@ -106,9 +106,15 @@ struct EditCommands: View {
 
     var body: some View {
         Divider()
-        Button("Move to Trash") { model.trashItems(model.selection) }
-            .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(model.recording.isRecording || model.mode == .single || !model.selectionHasClips)
+        Button("Move to Trash") {
+            if model.mode == .single {
+                model.trashSaved(model.library.map(\.url).filter { model.librarySelection.contains($0) })
+            } else {
+                model.trashItems(model.selection)
+            }
+        }
+        .keyboardShortcut(.delete, modifiers: .command)
+        .disabled(model.recording.isRecording || (model.mode == .single ? model.librarySelection.isEmpty : !model.selectionHasClips))
         Button("Redact Text…") { model.showsHideTextList = true }
         let check = model.newestRedactionCheck
         Button("Check Redactions…") { check?() }

@@ -79,6 +79,8 @@ final class StitchModel {
     var ready: [RecentVideo] = []
     var readyPicks: Set<URL> = []
     @ObservationIgnored var readyAnchor: URL?
+    // The files selected in Single Recording's list.
+    var librarySelection: Set<URL> = []
     // Set while files are dragged out of the tray or the clip list, so the window doesn't offer to take them back.
     var isDraggingOut = false
     // Boxes drawn by hand over clips, by clip file, for what the text search doesn't find.

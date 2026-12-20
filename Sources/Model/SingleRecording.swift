@@ -1,7 +1,8 @@
 import AVFoundation
 import AppKit
+import Quartz
 
-// A saved video or screenshot, in the tray or among Single Recording's earlier ones.
+// A saved video or screenshot, in the tray or in Single Recording's list.
 struct RecentVideo: Identifiable, Equatable {
     let url: URL
     let date: Date
@@ -15,8 +16,79 @@ struct RecentVideo: Identifiable, Equatable {
 }
 
 // Single Recording: each recording is compressed on its own as soon as it stops, without the clip list or a save panel.
+// The window lists everything made, newest first.
 extension StitchModel {
-    static let recentVideoLimit = 20
+    static let recentVideoLimit = 60
+
+    // The session's saved files, wherever they are, and the newest MP4s and PNGs in the recordings and screenshots
+    // folders, each once, newest first.
+    var library: [RecentVideo] {
+        var seen = Set<URL>()
+        return (ready + recentVideos).filter { seen.insert($0.url).inserted }.sorted { $0.date > $1.date }
+    }
+
+    // Recordings waiting or being compressed, newest first, after the newest one if it failed.
+    var libraryExports: [Export] {
+        let active = exports.filter { $0.isSingle && $0.isActive }.reversed()
+        guard let failed = singleExport, case .failed = failed.status else { return Array(active) }
+        return [failed] + active
+    }
+
+    // What a button or the menu on a file acts on: every selected file in list order if it's one of them, or else just it.
+    func libraryTargets(_ file: URL) -> [URL] {
+        librarySelection.contains(file) ? library.map(\.url).filter { librarySelection.contains($0) } : [file]
+    }
+
+    // Dragged files arrive oldest first, in the order they were made.
+    func libraryToDrag(_ file: URL) -> [URL] {
+        libraryTargets(file).reversed()
+    }
+
+    func previewLibrary(_ file: URL) {
+        quickLookFiles = libraryTargets(file)
+        showQuickLook()
+    }
+
+    // Space closes Quick Look, or opens it on the selected files. With nothing selected, it starts at the newest file.
+    @discardableResult
+    func toggleLibraryQuickLook() -> Bool {
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().orderOut(nil)
+            return true
+        }
+        return previewLibrarySelection()
+    }
+
+    func previewLibrarySelection() -> Bool {
+        let files = library.map(\.url)
+        guard let first = files.first else { return false }
+        if librarySelection.isDisjoint(with: files) {
+            librarySelection = [first]
+        }
+        quickLookFiles = files.filter { librarySelection.contains($0) }
+        showQuickLook()
+        return true
+    }
+
+    // ↑ and ↓ while Quick Look shows one file.
+    func moveLibrarySelection(by offset: Int) {
+        let files = library.map(\.url)
+        guard let current = files.firstIndex(where: { librarySelection.contains($0) }) else { return }
+        let next = files[min(max(current + offset, 0), files.count - 1)]
+        librarySelection = [next]
+        quickLookFiles = [next]
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().reloadData()
+        }
+    }
+
+    // Remove from List only takes a file out of the session, so it's offered for files outside the two folders, which
+    // would otherwise stay listed.
+    func canRemoveFromLibrary(_ file: URL) -> Bool {
+        let folder = file.deletingLastPathComponent().standardizedFileURL
+        return readyFiles.contains(file.standardizedFileURL)
+            && folder != recordingsFolder.standardizedFileURL && folder != screenshotsFolder.standardizedFileURL
+    }
 
     // Called with each recording as it stops. The recording becomes an export of its own, saved beside it as an MP4.
     func compressRecording(_ url: URL) {
@@ -82,18 +154,17 @@ extension StitchModel {
         review.step(1)
     }
 
-    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved, the one
-    // shown above the list, and the tray's.
+    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved.
     func refreshRecentVideos() {
         let folder = recordingsFolder, screenshots = screenshotsFolder
-        let skipped = Set(exports.filter { $0.isActive || $0 === singleExport }.map(\.output.standardizedFileURL) + readyFiles)
+        let skipped = Set(exports.filter(\.isActive).map(\.output.standardizedFileURL))
         recentRefreshes += 1
         let refresh = recentRefreshes
         Task {
             let found = await Task.detached { Self.videos(in: folder, screenshots: screenshots) }.value
             guard refresh == recentRefreshes else { return }
             let videos = found.filter { !skipped.contains($0.url) }.prefix(Self.recentVideoLimit)
-            let known = Dictionary(recentVideos.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+            let known = Dictionary((recentVideos + ready).map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
             recentVideos = videos.map { video in
                 var video = video
                 if let old = known[video.url], old.bytes == video.bytes {

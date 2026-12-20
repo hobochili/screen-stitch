@@ -93,7 +93,7 @@ folder.
 | ⇧⌘R | **Record Something Else…** |
 | ⌘O | **Add Videos…** |
 | ⇧⌘O | **Redact Image…** |
-| Space | Preview the selected clips in Quick Look, the macOS preview window |
+| Space | Preview the selected clips or files in Quick Look, the macOS preview window |
 | ⌘N | **Clear Session** |
 | ⌘, | Settings |
 
@@ -332,25 +332,34 @@ To share one recording without combining anything, choose **Single Recording** i
 toolbar, or in the View menu. Screen Stitch remembers the choice. **Stitch Clips** is the default and works as described
 above.
 
-In Single Recording, each recording is compressed as soon as you click **Stop**, with no save dialog. The MP4 goes
-in the recordings folder, named after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). A card shows its
-progress, with **Cancel**, then the saved video with **Share…**, **Show in Finder**, **Open** and a trash button. Drag
-its picture into Slack, Mail or Messages. You can record again while one compresses. Recordings wait their turn.
+In Single Recording, the window lists everything you've made, newest first, under **Today** and **Earlier**: the videos
+and screenshots you saved this session, wherever they are, and the newest MP4s in the recordings folder and PNGs in the
+screenshots folder.
 
+Each recording is compressed as soon as you click **Stop**, with no save dialog. It shows at the top of the list while it
+compresses, with a button to cancel it, then as a video ready to share. The MP4 goes in the recordings folder, named
+after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). You can record again while one compresses.
+Recordings wait their turn.
+
+- Click a row to select it, and ⌘-click or ⇧-click to select more. Drag any selected row into Slack, Mail, a form or any
+  app that takes files, and they all go, oldest first. Double-click a row to open it.
+- Each row has the same three buttons on its right: the eye opens Quick Look, the next copies the file (a lone
+  screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
+  they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
+  back from the Finder's Trash.
+- Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…** and **Move to Trash**, and **Check
+  Redactions…** for a video that redacts something. A file saved outside the recordings and screenshots folders, such
+  as a video combined somewhere else, also has **Remove from List**, which leaves the file where it is.
+- A file Screen Stitch named reads as **Recording** or **Screenshot**, with when you made it, its length or size in
+  pixels, and how big it is. Point at a row for the file's name. A video that redacts text says what.
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
-  Something Else…**.
-- Each saved MP4 also waits in [**Ready to Attach**](#ready-to-attach), with the session's screenshots. **Clear
-  Session** is there too.
-- **Earlier Videos & Screenshots** lists the newest MP4s in the recordings folder and PNGs in the screenshots folder,
-  other than the ones in **Ready to Attach**, with buttons to share them, show them in the Finder or move them to the
-  Trash, and the same in each row's right-click menu. Click a picture to open it, or drag it into another app. You can
-  put back anything moved to the Trash from the Finder.
-- **Keep Original** in the bottom bar is off by default, so each recording is deleted once its MP4 is saved. If
-  compressing fails or you cancel it, the recording stays in the recordings folder.
-- The resolution and quality menu, **Record Microphone** and the footer work as they do in Stitch Clips. Each recording
-  is redacted as it's compressed.
-- The clip list, title cards, **Add Videos…** and **Watch for Recordings** are only in Stitch Clips. Switching modes
-  leaves that session as it was.
+  Something Else…**. The microphone beside it turns your voice on or off for new recordings.
+- Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
+  compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
+  and quality, for both modes.
+- The footer works as it does in Stitch Clips. Each recording is redacted as it's compressed.
+- The clip list, title cards, **Ready to Attach**, **Add Videos…**, **Watch for Recordings** and **Clear Session** are
+  only in Stitch Clips. Switching modes leaves that session as it was.
 
 ## Screenshots
 
@@ -363,8 +372,8 @@ something else, click a word. Click the word next to it and the box grows to cov
 Pointing at a word outlines what a click would cover. You can also drag over anything, or type text and click **Redact**
 to cover every place it appears. Click a box to take it off.
 
-- **Copy** puts it on the clipboard, saves it in the screenshots folder and in **Ready to Attach**, and closes the
-  editor.
+- **Copy** puts it on the clipboard, saves it in the screenshots folder, adds it to **Ready to Attach** or Single
+  Recording's list, and closes the editor.
 - **Save** saves it there without closing. Saving again after a change saves over the same file.
 - **Delete** closes it without keeping anything, and moves the saved file to the Trash if you saved it.
 - Closing the window keeps only what you saved.
@@ -379,8 +388,9 @@ redacted.png`) in the screenshots folder.
 
 ## Ready to Attach
 
-Every video and screenshot you save in a session waits in **Ready to Attach**, above the bottom bar, newest first, in
-both modes. It's there to drag into a web form, an email or a message.
+In Stitch Clips, every video and screenshot you save in a session waits in **Ready to Attach**, above the bottom bar,
+newest first. It's there to drag into a web form, an email or a message. In Single Recording, they're in the window's
+list instead (see [Single Recording](#single-recording)).
 
 - Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
   or ⇧-click to pick more, then drag any picked file to take them all. They arrive oldest first, in the order you made

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        @Bindable var settings = model
         Form {
             LabeledContent("Version") {
                 HStack {
@@ -39,6 +40,29 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+            LabeledContent("Video size") {
+                Picker("Video size", selection: $settings.outputSize) {
+                    ForEach(OutputSize.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            LabeledContent("Video quality") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("Video quality", selection: $settings.quality) {
+                        ForEach(Quality.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    Text("1080p suits most uses. Smaller recordings aren't enlarged, and higher quality makes a larger file.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            captioned("Single Recording deletes each recording once its MP4 is saved, unless this is on.") {
+                Toggle("Keep the original recording", isOn: $settings.keepsOriginals)
             }
             captioned("Adds your voice to new recordings. Sound your Mac plays isn't recorded.") {
                 Toggle("Record Microphone", isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 }))

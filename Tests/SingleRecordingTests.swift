@@ -89,19 +89,89 @@ import Testing
         #expect(model.recentVideos.first?.duration.map { abs($0 - 1) < 0.1 } == true)
     }
 
-    // The recent list leaves out the tray's files, so one taken off the tray but kept shows up there.
-    @Test func aFileRemovedFromTheTrayJoinsTheRecentList() async throws {
-        let video = folder.file("take.mp4")
-        try Data().write(to: video)
-        model.addReady(video)
-        // Long enough for the refresh to read the folder.
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(model.ready.count == 1 && model.recentVideos.isEmpty)
-        model.removeReady([video])
-        await settle { !model.recentVideos.isEmpty }
-        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["take.mp4"])
-        #expect(model.ready.isEmpty)
-        #expect(FileManager.default.fileExists(atPath: video.path))
+    // The session's files, wherever they are, and the folders' files make one list, each file once, newest first. Remove
+    // from List is only for files outside the folders, which would otherwise stay listed.
+    @Test func theListShowsEachFileOnceNewestFirst() async throws {
+        let screenshots = model.screenshotsFolder
+        try FileManager.default.createDirectory(at: screenshots, withIntermediateDirectories: true)
+        let elsewhere = try TemporaryFolder()
+        let old = folder.file("old.mp4"), shot = screenshots.appendingPathComponent("shot.png"), outside = elsewhere.file("combined.mp4")
+        for url in [old, shot, outside] {
+            try Data().write(to: url)
+        }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -120)], ofItemAtPath: old.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: outside.path)
+        model.addReady(shot)
+        model.addReady(outside)
+        model.refreshRecentVideos()
+        await settle { model.recentVideos.count == 2 }
+        #expect(model.library.map(\.url.lastPathComponent) == ["shot.png", "combined.mp4", "old.mp4"])
+        let urls = Dictionary(uniqueKeysWithValues: model.library.map { ($0.url.lastPathComponent, $0.url) })
+        #expect(model.canRemoveFromLibrary(urls["combined.mp4"]!))
+        #expect(!model.canRemoveFromLibrary(urls["shot.png"]!) && !model.canRemoveFromLibrary(urls["old.mp4"]!))
+        model.removeReady([outside])
+        #expect(model.library.map(\.url.lastPathComponent) == ["shot.png", "old.mp4"])
+        #expect(FileManager.default.fileExists(atPath: outside.path))
+    }
+
+    // A button on a selected file acts on every selected one, in the list's order, and a drag takes them oldest first.
+    @Test func buttonsAndDragsActOnTheSelection() throws {
+        for (index, name) in ["a.mp4", "b.mp4", "c.mp4"].enumerated() {
+            let url = folder.file(name)
+            try Data().write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(-60 * index))], ofItemAtPath: url.path)
+        }
+        model.recentVideos = StitchModel.videos(in: folder.url, screenshots: model.screenshotsFolder)
+        let files = model.library.map(\.url)
+        #expect(files.map(\.lastPathComponent) == ["a.mp4", "b.mp4", "c.mp4"])
+        let (a, b, c) = (files[0], files[1], files[2])
+        model.librarySelection = [a, c]
+        #expect(model.libraryTargets(c) == [a, c])
+        #expect(model.libraryToDrag(a) == [c, a])
+        #expect(model.libraryTargets(b) == [b])
+
+        var shown: [URL]?
+        model.showQuickLookPanel = { shown = model.quickLookItems }
+        model.previewLibrary(c)
+        #expect(shown == [a, c])
+        model.librarySelection = []
+        #expect(model.previewLibrarySelection())
+        #expect(model.librarySelection == [a] && shown == [a])
+        model.moveLibrarySelection(by: 1)
+        #expect(model.librarySelection == [b] && model.quickLookItems == [b])
+
+        model.moveToTrash = { url in
+            try FileManager.default.removeItem(at: url)
+            return nil
+        }
+        model.trashSaved(model.libraryTargets(b))
+        #expect(model.librarySelection.isEmpty)
+        #expect(model.library.map(\.url) == [a, c])
+    }
+
+    // The names Screen Stitch gives read as what the file is. Names someone chose stay as they are.
+    @Test func givenNamesReadAsWhatTheFileIs() {
+        let title = { (name: String) in LibraryFileRow.title(of: URL(fileURLWithPath: "/tmp/\(name)")) }
+        #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM.mp4") == "Recording")
+        #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM 2.mp4") == "Recording")
+        #expect(title("Screenshot 2026-12-04 at 12.24.56 PM.png") == "Screenshot")
+        #expect(title("Checkout retry.mp4") == "Checkout retry")
+        #expect(title("Receipt redacted.png") == "Receipt redacted")
+    }
+
+    // Recordings being compressed head the list, newest first, after the newest one if it failed.
+    @Test func compressingRecordingsComeFirst() {
+        func export(_ name: String) -> Export {
+            Export(output: folder.file(name), items: [], size: .p1080, quality: .standard, texts: [], joins: false, session: 0,
+                   isSingle: true)
+        }
+        let older = export("older.mp4"), newer = export("newer.mp4"), failed = export("failed.mp4")
+        failed.status = .failed("No room")
+        model.exports = [failed, older, newer]
+        #expect(model.libraryExports.map(\.name) == ["newer.mp4", "older.mp4"])
+        model.singleExport = failed
+        #expect(model.libraryExports.map(\.name) == ["failed.mp4", "newer.mp4", "older.mp4"])
+        model.exports = []
     }
 
     // Any file in the list, a video or a screenshot, goes to the Trash and leaves the list straight away.

@@ -223,25 +223,19 @@ private let picture: CGImage = {
         #expect(model.readyFiles.isEmpty && model.ready.isEmpty)
     }
 
-    @Test func earlierFilesLeaveOutTheTrays() async throws {
+    // Single Recording's list keeps the folder's files, whether they're in the session or not.
+    @Test func theListKeepsTheFoldersFilesThroughAClearedSession() async throws {
         let recordings = try TemporaryFolder()
         model.recordingsFolder = recordings.url
         let old = try file("old.png"), new = try file("new.png")
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: old.path)
-        model.mode = .single
-        defer {
-            model.mode = .stitch
-            StitchModel.defaults.removeObject(forKey: "mode")
-        }
         model.refreshRecentVideos()
         await settle { model.recentVideos.count == 2 }
-        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["new.png", "old.png"])
         model.addReady(new)
-        await settle { model.recentVideos.count == 1 }
-        #expect(model.recentVideos.map(\.url.lastPathComponent) == ["old.png"])
+        #expect(model.library.map(\.url.lastPathComponent) == ["new.png", "old.png"])
         model.clearSession(.keepFiles)
-        await settle { model.recentVideos.count == 2 }
-        #expect(model.recentVideos.count == 2)
+        await settle { model.ready.isEmpty }
+        #expect(model.library.map(\.url.lastPathComponent) == ["new.png", "old.png"])
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))

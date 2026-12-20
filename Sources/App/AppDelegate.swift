@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return nil
             }
             guard Int(event.keyCode) == kVK_Space, modifiers.isEmpty, !(window.firstResponder is NSText) else { return event }
-            return MainActor.assumeIsolated { model.toggleQuickLook() } ? nil : event
+            return MainActor.assumeIsolated { model.mode == .single ? model.toggleLibraryQuickLook() : model.toggleQuickLook() } ? nil : event
         }
 
         // Quit the normal way on SIGTERM, so an export in progress cleans up.
@@ -107,14 +107,18 @@ extension AppDelegate: @preconcurrency QLPreviewPanelDataSource, @preconcurrency
         return items.indices.contains(index) ? items[index] as NSURL : nil
     }
 
-    // Ready to Attach's files aren't rows, so ↑ and ↓ are left to Quick Look while it shows them.
+    // ↑ and ↓ move the list's selection, as in the Finder. Ready to Attach's files aren't rows, and several selected files
+    // are stepped through in Quick Look itself, so those are left to it.
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        guard event.type == .keyDown, model.quickLookFiles == nil else { return false }
+        let single = model.mode == .single
+        guard event.type == .keyDown, single ? model.librarySelection.count <= 1 : model.quickLookFiles == nil else { return false }
+        let offset: Int
         switch Int(event.keyCode) {
-        case kVK_UpArrow: model.moveSelection(by: -1)
-        case kVK_DownArrow: model.moveSelection(by: 1)
+        case kVK_UpArrow: offset = -1
+        case kVK_DownArrow: offset = 1
         default: return false
         }
+        single ? model.moveLibrarySelection(by: offset) : model.moveSelection(by: offset)
         return true
     }
 }

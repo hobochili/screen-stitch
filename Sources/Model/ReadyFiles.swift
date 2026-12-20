@@ -32,6 +32,7 @@ extension StitchModel {
         let files = Set(files.map(\.standardizedFileURL))
         readyFiles.removeAll { files.contains($0) }
         readyPicks.subtract(files)
+        librarySelection.subtract(files)
     }
 
     // Reads the files again, leaving out any that have gone, and loads what's missing of their details. Attributes are
@@ -95,8 +96,8 @@ extension StitchModel {
         })
     }
 
-    // Each file goes from the tray, the recent list, the saved card and the bar at once. One that's also a clip stays,
-    // so the clip list never loses its file.
+    // Each file goes from the tray, Single Recording's list and the bar at once. One that's also a clip stays, so the clip
+    // list never loses its file.
     func trashSaved(_ files: [URL]) {
         let clipFiles = Set(clips.map(\.url.standardizedFileURL)).union(clipsInUse.map(\.standardizedFileURL))
         var trashed: [URL] = [], kept: [URL] = []
@@ -131,6 +132,7 @@ extension StitchModel {
         guard !files.isEmpty else { return }
         let gone = Set(files)
         recentVideos.removeAll { gone.contains($0.url) }
+        librarySelection.subtract(gone)
         sessionOutputs.removeAll { gone.contains($0) }
         files.forEach { videoThumbnails[$0] = nil }
         if let output = singleExport?.output.standardizedFileURL, gone.contains(output) {
