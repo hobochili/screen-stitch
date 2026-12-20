@@ -117,10 +117,15 @@ That can take a few minutes. A render file with `@testable import SS` then build
 - Isolate the model before making one: give `StitchModel.defaults` its own suite, and set `SavedSession.defaultFile`,
   `StitchModel.hiddenTextDefaults` and `TextSearch.cacheFolder` to `nil`. Call
   `NSApp.setActivationPolicy(.prohibited)`. Remove the suite's `~/Library/Preferences/<suite>.plist` at the end.
-- Host the views in an `NSHostingView` in a borderless window and draw it with `cacheDisplay`.
+- For the whole window, toolbar and all, put the view in an `NSHostingController` with `sceneBridgingOptions =
+  [.toolbars, .title]`, make it a titled window's content view controller, order the window in far off screen with an
+  alpha of 0, and draw its frame view (`window.contentView?.superview`) with `cacheDisplay`. The title bar's material
+  comes out clear, so draw the picture over `windowBackgroundColor`.
 - Prominent buttons draw grey unless the window is key. Subclass `NSWindow` to return true from `isKeyWindow` and
-  `isMainWindow`, and set `.environment(\.controlActiveState, .key)`.
-- The toolbar isn't part of the content view, so draw one by hand, with `ModePicker()` in the middle.
+  `isMainWindow`, and set `.environment(\.controlActiveState, .key)`. The selected segment of a segmented picker still
+  draws blank.
+- Run the render with `CFFIXED_USER_HOME` set to a scratch folder, so lists that read the recordings and screenshots
+  folders don't show real files.
 - Clicks sent within the process don't route like real ones: SwiftUI's ancestor tap gestures fire too. Trust a render for
   looks and AppKit hit-testing, not for SwiftUI gestures.
 
