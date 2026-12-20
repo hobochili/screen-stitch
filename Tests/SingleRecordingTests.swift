@@ -151,7 +151,7 @@ import Testing
 
     // The names Screen Stitch gives read as what the file is. Names someone chose stay as they are.
     @Test func givenNamesReadAsWhatTheFileIs() {
-        let title = { (name: String) in LibraryFileRow.title(of: URL(fileURLWithPath: "/tmp/\(name)")) }
+        let title = { (name: String) in ItemText.title(of: URL(fileURLWithPath: "/tmp/\(name)")) }
         #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM.mp4") == "Recording")
         #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM 2.mp4") == "Recording")
         #expect(title("Screenshot 2026-12-04 at 12.24.56 PM.png") == "Screenshot")

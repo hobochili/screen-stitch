@@ -37,7 +37,7 @@ struct ClipListHeader: View {
                 .font(.headline)
                 .fixedSize()
             if !model.hasDraggedClips, model.clips.count > 1 {
-                Text("Drag clips to reorder them, or a thumbnail out of the window for its file.")
+                Text("Drag clips to reorder them, or a picture out of the window for its file.")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -181,40 +181,16 @@ struct LastTargetLine: View {
     }
 }
 
-// A video's thumbnail with a play button, cropped to fill its box.
-struct PreviewThumbnail: View {
-    let image: NSImage?
-
-    var body: some View {
-        ZStack {
-            Color.black
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 96, height: 54)
-            }
-            Image(systemName: "play.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(Color.black.opacity(0.5), in: Circle())
-        }
-        .frame(width: 96, height: 54)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-}
-
 // A title card in the list: its text, how long it shows, and white on black or black on white.
 struct TitleCardRow: View {
     @Environment(StitchModel.self) private var model
     let card: TitleCard
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "textformat")
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 22, alignment: .trailing)
+        ItemRow(number: "", buttons: [
+            RowButton(symbol: "eye", label: "Quick Look") { model.previewCard(card) },
+            RowButton(symbol: "minus.circle", label: "Remove from List") { model.remove(model.targets(for: card.id)) },
+        ]) {
             ZStack {
                 card.isLight ? Color.white : Color.black
                 Text(verbatim: card.text)
@@ -224,22 +200,31 @@ struct TitleCardRow: View {
                     .lineLimit(2)
                     .padding(6)
             }
-            .frame(width: 96, height: 54)
+            .frame(width: ItemPicture.width, height: ItemPicture.height)
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("Title", text: Binding(get: { card.text }, set: { text in model.updateCard(card.id) { $0.text = text } }))
-                    .textFieldStyle(.roundedBorder)
-                Text("Title card")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 12)
-            // Typed or stepped by a quarter second; kept to two decimals and within the allowed range.
-            let seconds = Binding<Double>(get: { card.duration }, set: { value in
-                let rounded = (value * 100).rounded() / 100
-                model.updateCard(card.id) { $0.duration = min(max(rounded, TitleCard.durations.lowerBound), TitleCard.durations.upperBound) }
-            })
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+        } details: {
+            details
+        } input: {
+            EmptyView()
+        }
+        .contextMenu {
+            Button("Quick Look") { model.previewCard(card) }
+            Divider()
+            Button("Remove from List") { model.remove(model.targets(for: card.id)) }
+        }
+    }
+
+    private var details: some View {
+        // Typed or stepped by a quarter second, kept to two decimals and within the allowed range.
+        let seconds = Binding<Double>(get: { card.duration }, set: { value in
+            let rounded = (value * 100).rounded() / 100
+            model.updateCard(card.id) { $0.duration = min(max(rounded, TitleCard.durations.lowerBound), TitleCard.durations.upperBound) }
+        })
+        return VStack(alignment: .leading, spacing: 6) {
+            TextField("Title", text: Binding(get: { card.text }, set: { text in model.updateCard(card.id) { $0.text = text } }))
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 360)
             HStack(spacing: 4) {
                 TextField("Seconds", value: seconds, format: .number.precision(.fractionLength(0...2)))
                     .textFieldStyle(.roundedBorder)
@@ -249,29 +234,19 @@ struct TitleCardRow: View {
                     .foregroundStyle(.secondary)
                 Stepper("Seconds", value: seconds, in: TitleCard.durations, step: 0.25)
                     .labelsHidden()
+                    .help("How long the card shows, from 0.25 to 10 seconds")
+                Picker("Style", selection: Binding(get: { card.isLight }, set: { light in model.updateCard(card.id) { $0.isLight = light } })) {
+                    Text("Dark").tag(false)
+                    Text("Light").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.leading, 8)
+                .help("White text on black, or black text on white")
             }
+            .controlSize(.small)
             .fixedSize()
-            .help("How long the card shows, from 0.25 to 10 seconds")
-            Picker("Style", selection: Binding(get: { card.isLight }, set: { light in model.updateCard(card.id) { $0.isLight = light } })) {
-                Text("Dark").tag(false)
-                Text("Light").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("White text on black, or black text on white")
-            Button {
-                model.remove([card.id])
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.tertiary)
-            .help("Remove from List")
-        }
-        .padding(.vertical, 4)
-        .contextMenu {
-            Button("Remove from List") { model.remove(model.targets(for: card.id)) }
         }
     }
 }
@@ -282,84 +257,21 @@ struct ClipRow: View {
     let clip: Clip
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(verbatim: "\(number)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 22, alignment: .trailing)
-            PreviewThumbnail(image: model.thumbnails[clip.id])
+        ItemRow(number: "\(number)", title: ItemText.title(of: clip.url), detail: detail, badge: badge, buttons: [
+            RowButton(symbol: "eye", label: "Quick Look") { model.preview(clip) },
+            RowButton(symbol: "rectangle.dashed", label: "Draw Redactions…") { model.drawRedactions(in: clip) },
+            RowButton(symbol: "minus.circle", label: "Remove from List") { model.remove(model.targets(for: clip.id)) },
+        ]) {
+            ItemPicture(image: model.thumbnails[clip.id], duration: clip.duration)
                 .overlay(ClipFileInput(clip: clip, model: model, help: model.coversSomething(in: clip)
-                        ? "Click to preview. Drag out of the window for the clip's own file, which isn't redacted."
-                        : "Click to preview. Drag out of the window for the clip's own file."))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Preview")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { model.preview(clip) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: clip.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(abbreviatedPath(clip.url))
-                Text(clip.date.formatted(date: .abbreviated, time: .standard))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 12)
-            if model.textSearches[clip.url]?.isBusy == true {
-                ProgressView()
-                    .controlSize(.small)
-                    .help("Looking for text to redact")
-            } else if !model.hiddenPlaces(in: clip).isEmpty {
-                Button {
-                    model.showsHideTextList = true
-                } label: {
-                    Image(systemName: "text.redaction")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help(model.hiddenTooltip(for: clip))
-            }
-            let drawn = model.boxes(in: clip).count
-            Button { model.drawRedactions(in: clip) } label: {
-                if drawn > 0 {
-                    Label("\(drawn)", systemImage: "rectangle.fill")
-                        .labelStyle(.titleAndIcon)
-                        .monospacedDigit()
-                } else {
-                    Image(systemName: "rectangle.dashed")
-                }
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .help(drawn == 0 ? "Draw Redactions: cover anything by hand, such as text the search misses"
-                : drawn == 1 ? "1 box drawn over this clip. Click to change it." : "\(drawn) boxes drawn over this clip. Click to change them.")
-            if clip.audioStreams > 0 {
-                Image(systemName: "speaker.wave.2")
-                    .foregroundStyle(.secondary)
-                    .help("Has audio")
-            }
-            Text(verbatim: "\(clip.width)×\(clip.height)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(verbatim: formatDuration(clip.duration))
-                .monospacedDigit()
-                .frame(minWidth: 44, alignment: .trailing)
-            Text(verbatim: formatBytes(clip.fileSize))
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 64, alignment: .trailing)
-            Button {
-                model.remove([clip.id])
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.tertiary)
-            .help("Remove from List")
+                        ? "Drag out of the window for the clip's own file, which isn't redacted."
+                        : "Drag out of the window for the clip's own file."))
+        } input: {
+            EmptyView()
         }
-        .padding(.vertical, 4)
         .contextMenu {
             let targets = model.targets(for: clip.id)
-            Button("Preview") { model.preview(clip) }
+            Button("Quick Look") { model.preview(clip) }
             Button("Draw Redactions…") { model.drawRedactions(in: clip) }
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting(model.clips.filter { targets.contains($0.id) }.map(\.url))
@@ -369,10 +281,22 @@ struct ClipRow: View {
             Button("Move to Trash") { model.trashItems(targets) }
         }
     }
+
+    private var detail: String {
+        [ItemText.when(clip.date), formatDuration(clip.duration), "\(clip.width)×\(clip.height)", formatBytes(clip.fileSize)]
+            .joined(separator: " · ")
+    }
+
+    private var badge: ItemBadge? {
+        if model.textSearches[clip.url]?.isBusy == true {
+            return ItemBadge(text: "Looking for text to redact…", kind: .busy)
+        }
+        return model.redactionSummary(for: clip).map { ItemBadge(text: $0) }
+    }
 }
 
-// Clicks and drags on a clip's thumbnail, in AppKit, since the list's own drag only reorders rows. A click previews the
-// clip, and a drag takes its file, or every selected clip's, out to another app. Like the tray, it takes the first click.
+// Clicks and drags on a clip's picture, in AppKit, since the list's own drag only reorders rows. A drag takes its file,
+// or every selected clip's, out to another app. Like the tray, it takes the first click.
 struct ClipFileInput: NSViewRepresentable {
     let clip: Clip
     let model: StitchModel
@@ -392,6 +316,7 @@ struct ClipFileInput: NSViewRepresentable {
         var clip: Clip?
         weak var model: StitchModel?
         private var down: NSEvent?
+        private var wasSelected = false
         private var dragged = false
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -419,14 +344,23 @@ struct ClipFileInput: NSViewRepresentable {
             guard let model, let clip else { return }
             down = event
             dragged = false
-            if !model.selection.contains(clip.id) {
+            wasSelected = model.selection.contains(clip.id)
+            if !wasSelected {
                 model.selection = [clip.id]
+            }
+            // The list keeps the keyboard, so ↑ and ↓ move from the clip clicked.
+            if let list = sequence(first: superview, next: { $0?.superview }).first(where: { $0 is NSTableView }) {
+                window?.makeFirstResponder(list)
+            }
+            if event.clickCount == 2 {
+                NSWorkspace.shared.open(clip.url)
             }
         }
 
+        // A selected clip clicked without dragging becomes the only one selected, as in the Finder.
         override func mouseUp(with event: NSEvent) {
-            guard let model, let clip, !dragged else { return }
-            model.preview(clip)
+            guard let model, let clip, !dragged, wasSelected, event.clickCount < 2 else { return }
+            model.selection = [clip.id]
         }
 
         override func mouseDragged(with event: NSEvent) {

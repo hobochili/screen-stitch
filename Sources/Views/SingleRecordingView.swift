@@ -143,12 +143,12 @@ struct LibraryList: View {
                         ExportItemRow(export: export)
                             .selectionDisabled()
                     }
-                    ForEach(today) { LibraryFileRow(file: $0, isToday: true) }
+                    ForEach(today) { LibraryFileRow(file: $0) }
                 }
             }
             if !earlier.isEmpty {
                 Section("Earlier") {
-                    ForEach(earlier) { LibraryFileRow(file: $0, isToday: false) }
+                    ForEach(earlier) { LibraryFileRow(file: $0) }
                 }
             }
         }
@@ -191,11 +191,10 @@ struct LibraryMenu: View {
 struct LibraryFileRow: View {
     @Environment(StitchModel.self) private var model
     let file: RecentVideo
-    let isToday: Bool
 
     var body: some View {
         let url = file.url
-        ItemRow(title: Self.title(of: url), detail: detail, badge: badge, buttons: [
+        ItemRow(title: ItemText.title(of: url), detail: detail, badge: badge, buttons: [
             RowButton(symbol: "eye", label: "Quick Look") { model.previewLibrary(url) },
             RowButton(symbol: "doc.on.doc", label: "Copy") { model.copyReady(model.libraryTargets(url)) },
             RowButton(symbol: "trash", label: "Move to Trash") { model.trashSaved(model.libraryTargets(url)) },
@@ -206,26 +205,9 @@ struct LibraryFileRow: View {
         }
     }
 
-    // The names Screen Stitch gives say only when, which the details say better, so they read as what the file is.
-    static func title(of file: URL) -> String {
-        let name = file.deletingPathExtension().lastPathComponent
-        guard (try? givenName.wholeMatch(in: name)) != nil else { return name }
-        return name.hasPrefix("Screenshot") ? "Screenshot" : "Recording"
-    }
-
-    private static let givenName = try! Regex(#"(Screen Stitch|Screenshot) \d{4}-\d{2}-\d{2} at \d{1,2}\.\d{2}\.\d{2} [AP]M( \d+)?"#)
-
-    private static let relativeDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.doesRelativeDateFormatting = true
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     // "9:30 AM · 2880×1800 · 388 KB" for a screenshot today, "Yesterday at 4:52 PM · 1:11 · 2.9 MB" for an earlier video.
     private var detail: String {
-        let when = isToday ? file.date.formatted(date: .omitted, time: .shortened) : Self.relativeDate.string(from: file.date)
+        let when = ItemText.when(file.date)
         let size = file.isScreenshot ? file.pixels.map { "\(Int($0.width))×\(Int($0.height))" } : file.duration.map(formatDuration)
         return ([when, size, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
@@ -235,14 +217,14 @@ struct LibraryFileRow: View {
         let missing = record.missing
         if !missing.isEmpty {
             let names = missing.map { "“\($0)”" }.formatted(.list(type: .and))
-            return ItemBadge(text: "\(names) \(missing.count == 1 ? "wasn't" : "weren't") found", warns: true)
+            return ItemBadge(text: "\(names) \(missing.count == 1 ? "wasn't" : "weren't") found", kind: .warns)
         }
         var parts = record.texts.map { "“\($0)”" }
         let boxes = record.drawnPlaces.count
         if boxes > 0 {
             parts.append(boxes == 1 ? "1 box" : "\(boxes) boxes")
         }
-        return ItemBadge(text: "Redacts " + parts.formatted(.list(type: .and)), warns: false)
+        return ItemBadge(text: "Redacts " + parts.formatted(.list(type: .and)))
     }
 }
 
@@ -255,7 +237,7 @@ struct ExportItemRow: View {
         let recording = export.clips.first?.url
         let failed = if case .failed = export.status { true } else { false }
         ItemRow(title: "Recording", detail: failed ? nil : export.statusText,
-                badge: failed ? ItemBadge(text: export.statusText, warns: true) : nil,
+                badge: failed ? ItemBadge(text: export.statusText, kind: .warns) : nil,
                 progress: export.status == .running ? export.progress : nil, buttons: buttons(failed: failed, recording: recording)) {
             ItemPicture(image: recording.flatMap { model.videoThumbnails[$0] }, duration: export.duration, dims: !failed)
         } input: {
@@ -275,125 +257,6 @@ struct ExportItemRow: View {
         }
         buttons.append(RowButton(symbol: "xmark.circle", label: "Dismiss") { model.singleExport = nil })
         return buttons
-    }
-}
-
-struct RowButton: Identifiable {
-    let symbol: String
-    let label: String
-    let action: () -> Void
-    var id: String { symbol + label }
-}
-
-struct ItemBadge {
-    let text: String
-    let warns: Bool
-}
-
-// The row every list of files uses: the picture, what it is, and its buttons stacked in a column on the right, the same
-// ones in the same order on every row.
-struct ItemRow<Picture: View, Input: View>: View {
-    let title: String
-    var detail: String?
-    var badge: ItemBadge?
-    var progress: Double?
-    let buttons: [RowButton]
-    @ViewBuilder let picture: Picture
-    @ViewBuilder let input: Input
-
-    var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 12) {
-                picture
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: title)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if progress != nil || detail != nil {
-                        HStack(spacing: 8) {
-                            if let progress {
-                                ProgressView(value: progress)
-                                    .controlSize(.small)
-                                    .frame(width: 140)
-                            }
-                            if let detail {
-                                Text(verbatim: detail)
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    if let badge {
-                        Label {
-                            Text(verbatim: badge.text)
-                                .lineLimit(2)
-                        } icon: {
-                            Image(systemName: badge.warns ? "exclamationmark.triangle.fill" : "text.redaction")
-                                .foregroundStyle(badge.warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-            .overlay(input)
-            VStack(spacing: 1) {
-                ForEach(buttons) { button in
-                    Button(action: button.action) {
-                        Image(systemName: button.symbol)
-                            .frame(width: 26, height: 18)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .help(button.label)
-                    .accessibilityLabel(button.label)
-                }
-            }
-            .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-// A picture cropped to fill its box, with a video's length in the corner, as Photos shows it.
-struct ItemPicture: View {
-    let image: NSImage?
-    var duration: Double?
-    var dims = false
-
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ZStack {
-                Color.black
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 100, height: 56)
-                }
-                if dims {
-                    Color.black.opacity(0.35)
-                }
-            }
-            .frame(width: 100, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-            if let duration, duration > 0 {
-                Text(verbatim: formatDuration(duration))
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
-                    .background(.black.opacity(0.6), in: Capsule())
-                    .padding(4)
-            }
-        }
-        .frame(width: 100, height: 56)
     }
 }
 

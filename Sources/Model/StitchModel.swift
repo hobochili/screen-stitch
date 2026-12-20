@@ -850,9 +850,19 @@ final class StitchModel {
         return NSImage(cgImage: frame.image, size: .zero)
     }
 
-    // Clicking a thumbnail opens Quick Look on that clip, the same window Space opens.
+    // Quick Look on the row, or on every selected row when it's one of them, the same window Space opens.
     func preview(_ clip: Clip) {
-        selection = [clip.id]
+        preview(row: clip.id)
+    }
+
+    func previewCard(_ card: TitleCard) {
+        preview(row: card.id)
+    }
+
+    private func preview(row id: UUID) {
+        if !selection.contains(id) {
+            selection = [id]
+        }
         quickLookFiles = nil
         showQuickLook()
     }

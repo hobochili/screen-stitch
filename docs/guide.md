@@ -121,15 +121,20 @@ three. Turn off **Use from any app** to disable them and the Esc that cancels th
 
 - New clips are placed by when they were recorded (see [Order](how-it-works.md#order)). Drag rows to reorder them, and
   the video follows the list from top to bottom. **Sort by Date** puts the clips back in recording order.
-- Click a thumbnail to play that clip in Quick Look. Or select rows and press Space, as in the Finder: ⌘-click or
-  ⇧-click to select several, and ↑ and ↓ to move. While Quick Look is open, ↑ and ↓ switch clips.
-- Right-click a row for **Preview**, **Show in Finder**, **Remove from List** and **Move to Trash**. If the row is one
-  of several selected, **Show in Finder**, **Remove from List** and **Move to Trash** act on all of them. See
+- Each row shows the clip's picture with its length, then when it was recorded, its size and what it redacts. Click a
+  row to select it, ⌘-click or ⇧-click to select several, and ↑ and ↓ to move.
+- The buttons on the right of a row are **Quick Look** (the eye), **Draw Redactions…** (the dashed box) and **Remove
+  from List** (⊖). Space opens Quick Look on the selected rows too, as in the Finder, and while it's open, ↑ and ↓ switch
+  clips. Double-click a clip's picture to open it.
+- Drag a clip's picture out of the window for its file, or the files of every selected clip. Dragging anywhere else on
+  the row moves it.
+- Right-click a row for **Quick Look**, **Draw Redactions…**, **Show in Finder**, **Remove from List** and **Move to
+  Trash**. If the row is one of several selected, the row's buttons and menu act on all of them. See
   [Removing clips](#removing-clips).
 
 ## Removing clips
 
-Click a row's ⓧ, select rows and press Delete (⌫), or choose **Remove from List** in the row's menu. The clips leave the
+Click a row's ⊖, select rows and press Delete (⌫), or choose **Remove from List** in the row's menu. The clips leave the
 list, but their files stay where they are. The bottom bar says what was removed and offers **Undo**. It also offers
 **Move to Trash** when every removed clip was recorded in Screen Stitch this session.
 
@@ -152,7 +157,7 @@ Title cards put text between clips. Add them from **Title Cards** in the list he
 - **Add Title Card** adds a card after the selected row, or at the end.
 
 A card is a row you can drag like a clip. Type its text, set how many seconds it shows (0.25 to 10) and choose **Dark**
-or **Light**. In the video, it fills the frame with large, centered text and has no sound.
+or **Light**. The eye shows the card in Quick Look as it will look in the video, and ⊖ removes it. In the video, it fills the frame with large, centered text and has no sound.
 
 Title cards aren't files, so they don't survive **Clear Session**.
 
@@ -184,8 +189,8 @@ The search runs by itself in the background, one clip at a time, and **Exports**
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
 the recording's way. Screen Stitch remembers the places it found for each text, so it doesn't search a clip again for text it
 has already searched. A new piece of text is searched for in every clip. The first search after installing Screen
-Stitch takes about a minute longer while it gets text recognition ready, and the line says so. A clip with text found shows a redaction icon in its row, and pointing at it says where, for example "Redacts
-“9611” in 3 places". The boxes go into the video you save, not into the clip's file, so **Preview** still shows the
+Stitch takes about a minute longer while it gets text recognition ready, and the line says so. A clip's row says what it redacts, for example "Redacts “9611” in 3
+places", and "Looking for text to redact…" while it's being searched. The boxes go into the video you save, not into the clip's file, so **Quick Look** still shows the
 text.
 
 When you click **Combine & Compress…**, Screen Stitch waits for any search still running, then redacts the text and
@@ -220,8 +225,8 @@ there even when nothing was redacted. Play the video through to check the text r
 
 ### Drawing redactions
 
-To pick what to redact by pointing at it in the video, click the box icon in a clip's row, or right-click the clip and
-choose **Draw Redactions…**. The clip opens in a player nearly as big as the window. Find a moment where the thing
+To pick what to redact by pointing at it in the video, click the dashed box on the right of a clip's row, or right-click
+the clip and choose **Draw Redactions…**. The clip opens in a player nearly as big as the window. Find a moment where the thing
 shows, then pause. Space plays and pauses, and ← and → step one frame.
 
 A round magnifying glass follows the pointer, so small print is easy to read and click, even while the video plays.
@@ -250,7 +255,7 @@ all.
    **End Here**. You can also drag the ends of the box's bar under the timeline. **Whole Clip** puts it back.
 
 A box is black while it covers the frame on screen, and a dashed outline when it doesn't. Click one to pick it, and
-**Delete** (or ⌫) removes it. The clip's row shows how many boxes it has. They're burned into the video you save, as
+**Delete** (or ⌫) removes it. The clip's row says how many boxes it has. They're burned into the video you save, as
 found text is, and kept with the session. **Check Redactions…** lists them as "Box 1, drawn by hand" and so on, each
 shown on the frame you drew it on.
 
@@ -395,7 +400,7 @@ list instead (see [Single Recording](#single-recording)).
 - Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
   or ⇧-click to pick more, then drag any picked file to take them all. They arrive oldest first, in the order you made
   them.
-- Click a file's picture to preview it in Quick Look, as you would a clip's thumbnail. Double-click a file to open it.
+- Click a file's picture to preview it in Quick Look. Double-click a file to open it.
   Right-click for **Open**, **Show in Finder**, **Copy**, **Share**, **Remove from List** and **Move to Trash**, and
   **Check Redactions…** for a video that redacts text or has boxes drawn on it. **Copy** copies a lone screenshot as a
   picture too, for pages that take a paste.

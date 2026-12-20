@@ -454,14 +454,18 @@ extension StitchModel {
         return activeHiddenText.flatMap { Self.places(of: search.found[$0] ?? [], duration: clip.duration) }
     }
 
-    // "Redacts “9611” in 3 places", for a clip's row.
-    func hiddenTooltip(for clip: Clip) -> String {
+    // "Redacts “9611” in 3 places and 2 boxes", for a clip's row, or nil when nothing in it is covered.
+    func redactionSummary(for clip: Clip) -> String? {
         let search = textSearches[clip.url]
-        let parts = activeHiddenText.compactMap { text -> String? in
+        var parts = activeHiddenText.compactMap { text -> String? in
             let count = Self.places(of: search?.found[text] ?? [], duration: clip.duration).count
             return count == 0 ? nil : "“\(text)” in \(count == 1 ? "1 place" : "\(count) places")"
         }
-        return "Redacts " + parts.formatted(.list(type: .and))
+        let boxes = boxes(in: clip).count
+        if boxes > 0 {
+            parts.append(boxes == 1 ? "1 box" : "\(boxes) boxes")
+        }
+        return parts.isEmpty ? nil : "Redacts " + parts.formatted(.list(type: .and))
     }
 
     // How often one entry was found across the clips, or nil before there's anything to say.
