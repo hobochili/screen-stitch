@@ -1,7 +1,7 @@
 # Development
 
 [Building](#building) · [Versioning](#versioning) · [Updating](#updating) · [Signing](#signing) · [Tests](#tests) ·
-[Hidden settings](#hidden-settings) · [Code layout](#code-layout)
+[Checking the UI](#checking-the-ui) · [Hidden settings](#hidden-settings) · [Code layout](#code-layout)
 
 ## Building
 
@@ -98,6 +98,40 @@ prints the worker time, the frames read and every kind of Vision request with it
 workers' time went. What each search found goes to `build/bench/<commit>`, so a speed-up can be checked against the
 commit before it for any place it no longer covers. Other work on the Mac slows Vision a lot, so compare the counts as
 well as the seconds.
+
+## Checking the UI
+
+Agents working on Screen Stitch usually can't capture the screen, and the installed copy holds someone's real session.
+There are two safe ways to see a change.
+
+**Render it offscreen** for how it looks. Copy `Sources/*/*.swift` to a scratch folder, strip `@main` from
+`ScreenStitchApp.swift`, and build them once as a library:
+
+```sh
+swiftc -swift-version 5 -parse-as-library -target arm64-apple-macos15.0 -enable-testing \
+  -module-name SS -emit-library -emit-module *.swift
+```
+
+That can take a few minutes. A render file with `@testable import SS` then builds in seconds. In it:
+
+- Isolate the model before making one: give `StitchModel.defaults` its own suite, and set `SavedSession.defaultFile`,
+  `StitchModel.hiddenTextDefaults` and `TextSearch.cacheFolder` to `nil`. Call
+  `NSApp.setActivationPolicy(.prohibited)`. Remove the suite's `~/Library/Preferences/<suite>.plist` at the end.
+- Host the views in an `NSHostingView` in a borderless window and draw it with `cacheDisplay`.
+- Prominent buttons draw grey unless the window is key. Subclass `NSWindow` to return true from `isKeyWindow` and
+  `isMainWindow`, and set `.environment(\.controlActiveState, .key)`.
+- The toolbar isn't part of the content view, so draw one by hand, with `ModePicker()` in the middle.
+- Clicks sent within the process don't route like real ones: SwiftUI's ancestor tap gestures fire too. Trust a render for
+  looks and AppKit hit-testing, not for SwiftUI gestures.
+
+**Drive a trial copy** for real clicks and drags. Copy the built app, give the copy its own bundle ID (`plutil`, then
+`codesign --force --sign -`), and run it with `CFFIXED_USER_HOME` set to a scratch folder and `-useGlobalShortcuts NO`,
+so it never shares a session, defaults or shortcuts with the installed copy. Remove `~/Library/Preferences/<trial
+id>.plist` afterwards, since cfprefsd ignores the fake home.
+
+Other apps' windows may cover the trial copy. Before posting a synthetic mouse event, raise its window with AppleScript,
+then check with `CGWindowListCopyWindowInfo` that the topmost window at every press and release point is the trial
+copy's. Stop if it isn't. Real clicks can't run while the screen is locked.
 
 ## Hidden settings
 
