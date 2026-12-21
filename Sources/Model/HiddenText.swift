@@ -571,7 +571,7 @@ extension StitchModel {
 
     // What the Edit menu's Check Redactions… opens: the newest saved video that redacts anything, in the mode showing.
     var newestRedactionCheck: (() -> Void)? {
-        if mode == .single {
+        if page == .library {
             guard let export = singleExport, case .done = export.status, export.record?.isEmpty == false else { return nil }
             return { [weak self] in self?.checkHiddenText(in: export) }
         }

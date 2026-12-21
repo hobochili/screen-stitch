@@ -26,7 +26,7 @@ final class Export: Identifiable {
     let boxes: [UUID: [DrawnBox]]
     // Which session it came from, so a finished export only shows in that session.
     let session: Int
-    // A Single Recording export compresses one recording outside the session. Once it's saved, the recording is
+    // A recording made from the list, compressed on its own outside the stitch. Once it's saved, the recording is
     // deleted unless keepsOriginal is set.
     let isSingle: Bool
     let keepsOriginal: Bool

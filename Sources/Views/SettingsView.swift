@@ -61,7 +61,7 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            captioned("Single Recording deletes each recording once its MP4 is saved, unless this is on.") {
+            captioned("A recording made from the list is deleted once its MP4 is saved, unless this is on.") {
                 Toggle("Keep the original recording", isOn: $settings.keepsOriginals)
             }
             captioned("Adds your voice to new recordings. Sound your Mac plays isn't recorded.") {

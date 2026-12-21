@@ -221,8 +221,8 @@ struct CombineButton: View {
     }
 }
 
-// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Its file is in Ready
-// to Attach, so the bar only offers Check Redactions….
+// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Its file is at the
+// top of the list Back goes to, and its name here drags it too.
 struct SavedVideoLine: View {
     @Environment(StitchModel.self) private var model
 

@@ -30,8 +30,8 @@ struct RedactTextToggle: View {
     var body: some View {
         let isOn = !model.activeHiddenText.isEmpty
         let status = model.hidingStatus
-        // The search is of Stitch's clips, so Single Recording shows only what's redacted.
-        let search = model.mode == .stitch ? status : nil
+        // The search is of the stitch's clips, so the list shows only what's redacted.
+        let search = model.page == .stitch ? status : nil
         HStack(spacing: 6) {
             Toggle("Redact Text", isOn: Binding(get: { isOn }, set: { on in
                 model.redactsText = on

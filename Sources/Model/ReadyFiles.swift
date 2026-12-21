@@ -1,14 +1,8 @@
 import AppKit
 import UniformTypeIdentifiers
 
-// The Ready to Attach tray: the videos and screenshots the session saved, newest first, to drag into a form or a message.
+// The videos and screenshots the session saved, which the list shows wherever they are.
 extension StitchModel {
-    enum Pick {
-        case only
-        case toggle
-        case range
-    }
-
     static func isImage(_ file: URL) -> Bool {
         UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
     }
@@ -22,16 +16,9 @@ extension StitchModel {
         readyFiles.append(file)
     }
 
-    // Clicking a file's picture opens Quick Look on it, as clicking a clip's thumbnail does.
-    func previewReady(_ file: URL) {
-        quickLookFiles = [file]
-        showQuickLook()
-    }
-
     func removeReady(_ files: [URL]) {
         let files = Set(files.map(\.standardizedFileURL))
         readyFiles.removeAll { files.contains($0) }
-        readyPicks.subtract(files)
         librarySelection.subtract(files)
     }
 
@@ -49,38 +36,8 @@ extension StitchModel {
             }
             return file
         }
-        readyPicks.formIntersection(ready.map(\.url))
         let files = ready
         Task { await loadDetails(of: files, into: \.ready) }
-    }
-
-    // As the Finder picks: a click picks just the one, ⌘-click adds or takes it away, and ⇧-click picks everything from
-    // the last one clicked.
-    func pick(_ file: URL, _ pick: Pick) {
-        let order = ready.map(\.url)
-        switch pick {
-        case .only:
-            readyPicks = [file]
-        case .toggle:
-            if readyPicks.contains(file) {
-                readyPicks.remove(file)
-            } else {
-                readyPicks.insert(file)
-            }
-        case .range:
-            if let anchor = readyAnchor, let start = order.firstIndex(of: anchor), let end = order.firstIndex(of: file) {
-                readyPicks = Set(order[min(start, end)...max(start, end)])
-                return
-            }
-            readyPicks = [file]
-        }
-        readyAnchor = file
-    }
-
-    // What dragging a file takes: every picked file, oldest first so they arrive in the order they were made, if it's one
-    // of them, or else just it.
-    func readyToDrag(_ file: URL) -> [URL] {
-        readyPicks.contains(file) ? readyFiles.filter { readyPicks.contains($0) } : [file]
     }
 
     // As the Finder copies files, and a lone screenshot as a picture too, for a page that takes a paste.
@@ -96,7 +53,7 @@ extension StitchModel {
         })
     }
 
-    // Each file goes from the tray, Single Recording's list and the bar at once. One that's also a clip stays, so the clip
+    // Each file goes from the list and the bar at once. One that's also a clip stays, so the clip
     // list never loses its file.
     func trashSaved(_ files: [URL]) {
         let clipFiles = Set(clips.map(\.url.standardizedFileURL)).union(clipsInUse.map(\.standardizedFileURL))
@@ -145,7 +102,7 @@ extension StitchModel {
         refreshRecentVideos()
     }
 
-    // The editor's Save, Copy and Delete, which put the screenshot in the tray or take it out.
+    // The editor's Save, Copy and Delete, which put the screenshot in the list or take it out.
     func save(_ shot: Screenshot) throws {
         if let file = try shot.save(in: screenshotsFolder) {
             addReady(file)

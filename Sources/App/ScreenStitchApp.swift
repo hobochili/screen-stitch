@@ -38,7 +38,7 @@ struct ScreenStitchApp: App {
                 RecordCommands(model: appDelegate.model)
             }
             CommandGroup(before: .toolbar) {
-                ModeCommands(model: appDelegate.model)
+                PageCommands(model: appDelegate.model)
             }
         }
 
@@ -84,14 +84,14 @@ struct FileCommands: View {
     let model: StitchModel
 
     var body: some View {
-        let busy = model.recording.isRecording || model.tools == nil || model.mode == .single
+        let busy = model.recording.isRecording || model.tools == nil || model.page == .library
         Button("Add Videos…") { model.chooseFiles() }
             .keyboardShortcut("o")
-            .disabled(busy)
+            .disabled(model.recording.isRecording || model.tools == nil)
         Button("Redact Image…") { model.chooseImagesToRedact() }
             .keyboardShortcut("o", modifiers: [.command, .shift])
         Toggle("Watch for Recordings", isOn: Binding(get: { model.isWatching }, set: { $0 ? model.startWatching() : model.stopWatching() }))
-            .disabled(model.tools == nil || model.mode == .single)
+            .disabled(model.tools == nil || model.page == .library)
         Divider()
         Button("Sort by Date") { model.sortByDate() }
             .disabled(busy || model.clips.count < 2)
@@ -107,14 +107,14 @@ struct EditCommands: View {
     var body: some View {
         Divider()
         Button("Move to Trash") {
-            if model.mode == .single {
+            if model.page == .library {
                 model.trashSaved(model.library.map(\.url).filter { model.librarySelection.contains($0) })
             } else {
                 model.trashItems(model.selection)
             }
         }
         .keyboardShortcut(.delete, modifiers: .command)
-        .disabled(model.recording.isRecording || (model.mode == .single ? model.librarySelection.isEmpty : !model.selectionHasClips))
+        .disabled(model.recording.isRecording || (model.page == .library ? model.librarySelection.isEmpty : !model.selectionHasClips))
         Button("Redact Text…") { model.showsHideTextList = true }
         let check = model.newestRedactionCheck
         Button("Check Redactions…") { check?() }
@@ -122,17 +122,17 @@ struct EditCommands: View {
     }
 }
 
-// Switching keeps the Stitch Clips session for when you come back.
-struct ModeCommands: View {
+// Where a recording goes on Stop follows the page, so neither changes while recording.
+struct PageCommands: View {
     let model: StitchModel
 
     var body: some View {
-        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.mode = $0 })) {
-            Text("Stitch Clips").tag(StitchModel.Mode.stitch)
-            Text("Single Recording").tag(StitchModel.Mode.single)
-        }
-        .pickerStyle(.inline)
-        .disabled(model.recording.isRecording)
+        Button("Show Stitch") { model.page = .stitch }
+            .keyboardShortcut("]")
+            .disabled(model.recording.isRecording || model.page == .stitch)
+        Button("Back") { model.page = .library }
+            .keyboardShortcut("[")
+            .disabled(model.recording.isRecording || model.page == .library)
         Divider()
     }
 }

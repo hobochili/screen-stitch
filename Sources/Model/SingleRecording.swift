@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 import Quartz
 
-// A saved video or screenshot, in the tray or in Single Recording's list.
+// A saved video or screenshot in the list.
 struct RecentVideo: Identifiable, Equatable {
     let url: URL
     let date: Date
@@ -15,8 +15,8 @@ struct RecentVideo: Identifiable, Equatable {
     var isScreenshot: Bool { url.pathExtension.lowercased() == "png" }
 }
 
-// Single Recording: each recording is compressed on its own as soon as it stops, without the clip list or a save panel.
-// The window lists everything made, newest first.
+// The list of everything made, newest first. A recording made from it is compressed on its own as soon as it stops,
+// without a save panel.
 extension StitchModel {
     static let recentVideoLimit = 60
 

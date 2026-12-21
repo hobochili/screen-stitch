@@ -1,22 +1,5 @@
 import SwiftUI
 
-// Stitch Clips or Single Recording, in the middle of the toolbar.
-struct ModePicker: View {
-    @Environment(StitchModel.self) private var model
-
-    var body: some View {
-        Picker("Mode", selection: Binding(get: { model.mode }, set: { model.mode = $0 })) {
-            Label("Stitch Clips", systemImage: "film.stack").tag(StitchModel.Mode.stitch)
-            Label("Single Recording", systemImage: "record.circle").tag(StitchModel.Mode.single)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .disabled(model.recording.isRecording)
-        .help("Stitch Clips combines several recordings into one video. Single Recording compresses each recording as soon as you stop.")
-    }
-}
-
 // Everything made, newest first, in Today and Earlier: recordings being compressed, then videos and screenshots, a row
 // each.
 struct SingleRecordingView: View {

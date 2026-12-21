@@ -15,7 +15,7 @@ struct ContentView: View {
                 } actions: {
                     Button("Quit & Reopen") { model.relaunch() }
                 }
-            } else if model.mode == .single {
+            } else if model.page == .library {
                 SingleRecordingView()
             } else if model.clips.isEmpty {
                 if model.isRestoringSlowly {
@@ -31,14 +31,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            let shows = model.mode == .stitch && model.hasBottomBar
-            let tray = model.mode == .stitch && !model.ready.isEmpty
+            let shows = model.page == .stitch && model.hasBottomBar
             VStack(spacing: 0) {
-                if tray {
-                    Divider()
-                    ReadyTray(clears: model.clips.isEmpty)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
                 if shows {
                     Divider()
                     BottomBar()
@@ -50,12 +44,12 @@ struct ContentView: View {
             }
             .background(.background)
             .animation(.snappy, value: shows)
-            .animation(.snappy, value: tray)
         }
+        .navigationTitle(model.page == .stitch ? "Stitch" : "Screen Stitch")
         .frame(minWidth: 720, minHeight: 560)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
         .overlay {
-            if model.mode == .stitch, model.isProbing {
+            if model.page == .stitch, model.isProbing {
                 ProgressView("Reading clips…")
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -119,13 +113,15 @@ struct ContentView: View {
         } isTargeted: { targeted in
             model.isDropTargeted = targeted && !model.isDraggingOut
         }
-        // Apart from the mode switch and Exports, the toolbar waits until there's a clip. Before then, the start screen and
-        // the File menu offer the same things.
+        // On the stitch, the clip buttons wait until there's a clip. Before then, the start screen and the File menu offer
+        // the same things.
         .toolbar {
             let locked = model.tools == nil
-            if !locked {
-                ToolbarItem(placement: .principal) {
-                    ModePicker()
+            if !locked, model.page == .stitch {
+                ToolbarItem(placement: .navigation) {
+                    Button("Back", systemImage: "chevron.left") { model.page = .library }
+                        .help("Back to everything you've made")
+                        .disabled(model.recording.isRecording)
                 }
             }
             // Shown once anything has been exported, so finished exports and the log stay in reach, and while text is
@@ -140,7 +136,18 @@ struct ContentView: View {
                         }
                 }
             }
-            if model.mode == .stitch, !model.clips.isEmpty {
+            if !locked, model.page == .library {
+                ToolbarItem {
+                    Button { model.page = .stitch } label: {
+                        Label("Stitch", systemImage: "film.stack")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .help(model.clips.isEmpty ? "Record takes or add videos, and stitch them into one"
+                        : model.clips.count == 1 ? "Back to the stitch, with 1 clip" : "Back to the stitch, with \(model.clips.count) clips")
+                    .disabled(model.recording.isRecording)
+                }
+            }
+            if model.page == .stitch, !model.clips.isEmpty {
                 ToolbarItemGroup {
                     Toggle(isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 })) {
                         Label("Record Microphone", systemImage: model.recordMicrophone ? "mic.fill" : "mic.slash")
@@ -162,8 +169,8 @@ struct ContentView: View {
     }
 }
 
-// Recording is the main use, so it gets the one big button, and other ways to start go under "or". Watch for Recordings
-// is in the File menu.
+// Recording takes is the main way to start, so it gets the one big button, and videos you already have go under "or".
+// Watch for Recordings is in the File menu.
 struct EmptyStateView: View {
     @Environment(StitchModel.self) private var model
 
@@ -171,9 +178,9 @@ struct EmptyStateView: View {
         VStack(spacing: 0) {
             Spacer()
             VStack(spacing: 8) {
-                Text("Record clips, then stitch them into one video")
+                Text("Record Takes, Then Stitch Them into One Video")
                     .font(.title2.weight(.semibold))
-                Text("The finished video is a small MP4 that's easy to share.")
+                Text("They play top to bottom, and the finished video is a small MP4 that's easy to share.")
                     .foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.center)
@@ -203,16 +210,12 @@ struct EmptyStateView: View {
                 .padding(.top, 40)
                 .padding(.bottom, 16)
 
-            HStack(spacing: 12) {
-                Button { model.chooseFiles() } label: {
-                    Label("Add Videos…", systemImage: "plus")
-                }
-                .help("Add existing video files")
-                TakeScreenshotButton()
-                RedactImageButton()
+            Button { model.chooseFiles() } label: {
+                Label("Add Videos…", systemImage: "plus")
             }
+            .help("Add existing video files")
             .controlSize(.large)
-            Text("You can also drop videos, or images to redact, anywhere in this window.")
+            Text("You can also drop videos anywhere in this window.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .padding(.top, 8)
@@ -246,17 +249,6 @@ struct TakeScreenshotButton: View {
         }
         .help("Take a picture of an area, window or display, cover anything private, then copy or save it"
             + (model.useGlobalShortcuts ? ". Press \(model.screenshotCombo.label) in any app." : ""))
-    }
-}
-
-struct RedactImageButton: View {
-    @Environment(StitchModel.self) private var model
-
-    var body: some View {
-        Button { model.chooseImagesToRedact() } label: {
-            Label("Redact Image…", systemImage: "photo")
-        }
-        .help("Open an image file to cover anything private, then copy or save a redacted copy. You can also drop images on this window.")
     }
 }
 
@@ -296,7 +288,8 @@ struct ChoosingCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 step(1, "In the macOS picker, click the window, app or display you want to record.")
                 step(2, "Recording starts right away, and this window hides.")
-                step(3, "When you're done, click Stop in the floating bar at the top of the screen. Stop is also in the menu bar. The recording is added to this session.")
+                step(3, "When you're done, click Stop in the floating bar at the top of the screen. Stop is also in the menu bar. "
+                    + (model.page == .stitch ? "The recording is added to the stitch." : "The recording is compressed and shows in the list."))
             }
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Record Microphone", isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 }))

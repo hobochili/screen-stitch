@@ -1,29 +1,47 @@
 # User guide
 
-[Recording](#recording) · [Shortcuts](#shortcuts) · [Adding clips](#adding-clips-you-already-have) ·
-[Arranging clips](#arranging-clips) · [Removing clips](#removing-clips) · [Title cards](#title-cards) ·
-[Redacting text](#redacting-text) · [Combining](#combining) · [Starting over](#starting-over) ·
-[Single Recording](#single-recording) · [Screenshots](#screenshots) · [Ready to Attach](#ready-to-attach) ·
-[Troubleshooting](#troubleshooting)
+[The list](#the-list) · [Recording](#recording) · [Shortcuts](#shortcuts) · [Stitching](#stitching) ·
+[Adding clips](#adding-clips-you-already-have) · [Arranging clips](#arranging-clips) · [Removing clips](#removing-clips) ·
+[Title cards](#title-cards) · [Redacting text](#redacting-text) · [Combining](#combining) ·
+[Starting over](#starting-over) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
 
-A **session** is the clips in the list plus the videos and screenshots you save. Record or add clips, put them in order,
-then combine them. Everything you save waits in [**Ready to Attach**](#ready-to-attach), to drag into a form or a
-message. When you're done, click **Clear Session** to start the next one. Screen Stitch keeps your session between
-launches (see [Starting over](#starting-over)).
+Screen Stitch opens on [the list](#the-list) of everything you've made, newest first. Each recording is compressed to a
+small MP4 as soon as you stop, and each screenshot you keep shows there too, ready to drag into a form or a message. To
+make one video from several takes, click **Stitch** in the toolbar (see [Stitching](#stitching)).
 
-Before you have any clips, the window shows a big red **Record Screen** button, with **Add Videos…**, [**Take
-Screenshot** and **Redact Image…**](#screenshots) below it. After
-that, it shows the list of clips. **Title Cards** is in the header above the list, and the **⋯** beside it has **Sort by
-Date** and **Clear Session**. **Record Another** is just below the list, with **Take Screenshot** on the right. **Ready to Attach** comes next,
-once you've saved something. The bottom bar, below that, is where you choose the resolution and
-quality and combine the clips. Its status line shows one message at a time: an error
-first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
-then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
-toolbar at the top has **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once you've
-combined something or while text is being searched for. Until you have a clip, **Watch for Recordings** is only in the File menu.
+The footer, a thin strip along the very bottom of the window, has the [Redact Text](#redacting-text) switch and the
+folder recordings save to.
 
-The footer, a thin strip along the very bottom of the window in both modes, has the [Redact Text](#redacting-text) switch
-and the folder recordings save to.
+## The list
+
+The window opens on everything you've made, newest first, under **Today** and **Earlier**: the videos and screenshots
+you saved this session, wherever they are, including videos [stitched](#stitching) together, and the newest MP4s in the
+recordings folder and PNGs in the screenshots folder.
+
+Each recording made from the list is compressed as soon as you click **Stop**, with no save dialog. It shows at the top of the list while it
+compresses, with a button to cancel it, then as a video ready to share. The MP4 goes in the recordings folder, named
+after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). You can record again while one compresses.
+Recordings wait their turn.
+
+- Click a row to select it, and ⌘-click or ⇧-click to select more. Drag any selected row into Slack, Mail, a form or any
+  app that takes files, and they all go, oldest first. Double-click a row to open it.
+- Each row has the same three buttons on its right: the eye opens Quick Look, the next copies the file (a lone
+  screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
+  they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
+  back from the Finder's Trash.
+- Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…** and **Move to Trash**, and **Check
+  Redactions…** for a video that redacts something. A file saved outside the recordings and screenshots folders, such
+  as a video combined somewhere else, also has **Remove from List**, which leaves the file where it is.
+- A file Screen Stitch named reads as **Recording** or **Screenshot**, with when you made it, its length or size in
+  pixels, and how big it is. Point at a row for the file's name. A video that redacts text says what.
+- **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
+  Something Else…**. The microphone beside it turns your voice on or off for new recordings.
+- Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
+  compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
+  and quality, which the stitch uses too.
+- Each recording is redacted as it's compressed, with the text in the [footer's](#redacting-text) list.
+- Adding or dropping videos opens [the stitch](#stitching) with them, since there's nothing to do with a video you
+  already have but stitch it.
 
 ## Recording
 
@@ -49,7 +67,8 @@ it up.
 
 Click **Start**. A clapperboard flashes up to mark the start, the bar turns red and shows the elapsed time, and the
 outline becomes a red frame. When you're done, click **Stop**, either in the bar or next to the window or area you're
-recording. The clip is added to the list and Screen Stitch comes back.
+recording. Screen Stitch comes back. From [the list](#the-list), the recording is compressed and shows at its top. From
+[the stitch](#stitching), it's added as a clip.
 
 The bar, the outline, the buttons and the clapperboard don't appear in the recording. While you record, the menu bar
 also shows the elapsed time ("Stop · 0:42") and the Dock icon shows **REC**.
@@ -62,7 +81,7 @@ centered with black bars around it, and one that gets bigger is scaled down to f
 
 ### Record another take
 
-Once the list has clips, **Record Another** reuses the last window, display or area and goes straight to the floating
+Once the stitch has clips, **Record Another** reuses the last window, display or area and goes straight to the floating
 bar. "Same as last time" next to the button shows what it will reuse. To record something else, click the arrow on
 **Record Another** and choose **Record Something Else…** (⇧⌘R), or click **Change…** in the floating bar.
 
@@ -72,7 +91,7 @@ the next recording starts at the sheet.
 ### Microphone
 
 The microphone is off by default, and Screen Stitch remembers your choice. Turn on **Record Microphone** in the sheet,
-in Settings or in the toolbar (once you have a clip), or click the microphone in the floating bar before you start. Only
+in Settings, beside **Record Again** in the list or in the stitch's toolbar (once it has a clip), or click the microphone in the floating bar before you start. Only
 your voice is recorded, not the sound your Mac plays.
 
 ### Where recordings go
@@ -93,6 +112,8 @@ folder.
 | ⇧⌘R | **Record Something Else…** |
 | ⌘O | **Add Videos…** |
 | ⇧⌘O | **Redact Image…** |
+| ⌘] | **Show Stitch** |
+| ⌘[ | **Back** to the list |
 | Space | Preview the selected clips or files in Quick Look, the macOS preview window |
 | ⌘N | **Clear Session** |
 | ⌘, | Settings |
@@ -107,11 +128,32 @@ To change a "From any app" shortcut, open Settings, click it and press the new k
 plus at least two of ⌃ ⌥ ⇧ ⌘. A function key (F1–F20) works with or without ⌃ ⌥ ⇧ ⌘. **Use Defaults** restores all
 three. Turn off **Use from any app** to disable them and the Esc that cancels the area selector.
 
+## Stitching
+
+Click **Stitch** in the toolbar of the list, or press ⌘], to open the stitch: the clips you record or add there, in
+the order they'll play. **Back** (⌘[) at the top left goes back to the list, and the stitch keeps its clips for when
+you come back, even after you quit. Neither works while you record, since where the recording goes on **Stop** follows
+what's showing.
+
+A **session** is the stitch's clips plus the videos and screenshots you save while you work on it. Record or add clips,
+put them in order, then combine them. Everything you save shows in [the list](#the-list). When you're done, click
+**Clear Session** to start the next one (see [Starting over](#starting-over)).
+
+Before you have any clips, the stitch shows a big red **Record Screen** button, with **Add Videos…** below it. After
+that, it shows its clips. **Title Cards** is in the header above them, and the **⋯** beside it has **Sort by Date** and
+**Clear Session**. **Record Another** is just below the clips, with **Take Screenshot** on the right. The bottom bar,
+below that, is where you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
+first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
+then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
+toolbar at the top has **Back**, **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once
+you've combined something or while text is being searched for. Until you have a clip, **Watch for Recordings** is only in
+the File menu.
+
 ## Adding clips you already have
 
-- Click **Add Videos…** (⌘O) or drop video files on the window or the Dock icon. Anything that isn't a readable video
-  is skipped, with a warning.
-- Choose **Watch for Recordings** in the File menu, or click it in the toolbar once you have clips, to pick up
+- Click **Add Videos…** (⌘O) or drop video files on the window or the Dock icon. The stitch opens with them, even from
+  the list. Anything that isn't a readable video is skipped, with a warning.
+- While the stitch shows, choose **Watch for Recordings** in the File menu, or click it in the toolbar once you have clips, to pick up
   recordings from the macOS Screenshot toolbar (⇧⌘5). The list can be empty. Each recording is added as soon as it
   finishes. Screen Stitch watches the folder the toolbar saves to (its Options › Save to setting, which is
   the Desktop unless you've changed it) and ignores videos already there. While it watches, the bottom bar says "Watching
@@ -203,7 +245,7 @@ again first. If it still fails, combining stops and the message says to combine 
 for example because it's rotated, the message says to remove it from the list.
 
 Before you share the video, click **Check Redactions…** beside **Saved** in the bottom bar. It's also in the Edit menu,
-and on the video's right-click menu in [**Ready to Attach**](#ready-to-attach). A sheet, nearly as big as the window,
+and on the video's right-click menu in [the list](#the-list). A sheet, nearly as big as the window,
 shows the saved video and lists every spot where text was redacted, and every box you drew, each with a picture of its
 box. Click one, or
 use the arrows, and the video stops on the moment the text first shows, with that box outlined in yellow. Check the box
@@ -294,8 +336,8 @@ Before it starts, Screen Stitch checks that every clip's file is still there. If
 bottom bar names it. Remove it from the list, or add it again from where it is now.
 
 When it's done, the bottom bar says **Saved** with the video's name and its size compared with the clips, and the video
-joins [**Ready to Attach**](#ready-to-attach), where you can drag it into Mail, Messages, a form or any other app that
-takes files, or right-click it for **Open**, **Show in Finder** and **Share**. If it redacts anything, **Check Redactions…**
+shows at the top of [the list](#the-list) (click **Back**), where you can drag it into Mail, Messages, a form or any
+other app that takes files, or right-click it for **Open**, **Show in Finder** and **Share…**. If it redacts anything, **Check Redactions…**
 is beside **Saved**, in blue until you've checked. You can drag the name out too. The bar goes back to the session's
 summary once you change the list.
 
@@ -309,11 +351,11 @@ summary once you change the list.
 ## Starting over
 
 Your session is saved as you go, so closing the window or quitting doesn't lose it. The next time you open Screen
-Stitch, the clips, the text to redact, the title cards, the order and **Ready to Attach** are back. A clip that was moved or deleted, or can't
+Stitch, the stitch's clips, the text to redact, the title cards, the order and the videos and screenshots you saved are back. A clip that was moved or deleted, or can't
 be read any more, is left out, and a warning names it.
 
-Click **Clear Session** (⌘N) to empty the list and begin a new session. It's in the **⋯** in the list header, the File
-menu, or **Ready to Attach** while the list is empty. Screen Stitch asks what to do with the files first:
+Click **Clear Session** (⌘N) to empty the stitch and begin a new session. It's in the **⋯** in the header above the
+clips, and in the File menu while the stitch shows. Screen Stitch asks what to do with the files first:
 
 | Choice | What happens |
 | :--- | :--- |
@@ -331,41 +373,6 @@ That video keeps saving after the session is cleared.
 If you quit while a video is still being saved, Screen Stitch asks first. Quitting stops it and deletes the unfinished
 file, so you'd combine again.
 
-## Single Recording
-
-To share one recording without combining anything, choose **Single Recording** in the switch in the middle of the
-toolbar, or in the View menu. Screen Stitch remembers the choice. **Stitch Clips** is the default and works as described
-above.
-
-In Single Recording, the window lists everything you've made, newest first, under **Today** and **Earlier**: the videos
-and screenshots you saved this session, wherever they are, and the newest MP4s in the recordings folder and PNGs in the
-screenshots folder.
-
-Each recording is compressed as soon as you click **Stop**, with no save dialog. It shows at the top of the list while it
-compresses, with a button to cancel it, then as a video ready to share. The MP4 goes in the recordings folder, named
-after the recording (`Screen Stitch 2026-12-02 at 9.14.08 AM.mp4`). You can record again while one compresses.
-Recordings wait their turn.
-
-- Click a row to select it, and ⌘-click or ⇧-click to select more. Drag any selected row into Slack, Mail, a form or any
-  app that takes files, and they all go, oldest first. Double-click a row to open it.
-- Each row has the same three buttons on its right: the eye opens Quick Look, the next copies the file (a lone
-  screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
-  they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
-  back from the Finder's Trash.
-- Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…** and **Move to Trash**, and **Check
-  Redactions…** for a video that redacts something. A file saved outside the recordings and screenshots folders, such
-  as a video combined somewhere else, also has **Remove from List**, which leaves the file where it is.
-- A file Screen Stitch named reads as **Recording** or **Screenshot**, with when you made it, its length or size in
-  pixels, and how big it is. Point at a row for the file's name. A video that redacts text says what.
-- **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
-  Something Else…**. The microphone beside it turns your voice on or off for new recordings.
-- Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
-  compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
-  and quality, for both modes.
-- The footer works as it does in Stitch Clips. Each recording is redacted as it's compressed.
-- The clip list, title cards, **Ready to Attach**, **Add Videos…**, **Watch for Recordings** and **Clear Session** are
-  only in Stitch Clips. Switching modes leaves that session as it was.
-
 ## Screenshots
 
 Press ⌥⌘S in any app, or click **Take Screenshot**, and drag over the area you want, as with the Mac's own screenshots.
@@ -377,8 +384,8 @@ something else, click a word. Click the word next to it and the box grows to cov
 Pointing at a word outlines what a click would cover. You can also drag over anything, or type text and click **Redact**
 to cover every place it appears. Click a box to take it off.
 
-- **Copy** puts it on the clipboard, saves it in the screenshots folder, adds it to **Ready to Attach** or Single
-  Recording's list, and closes the editor.
+- **Copy** puts it on the clipboard, saves it in the screenshots folder, adds it to [the list](#the-list), and closes
+  the editor.
 - **Save** saves it there without closing. Saving again after a change saves over the same file.
 - **Delete** closes it without keeping anything, and moves the saved file to the Trash if you saved it.
 - Closing the window keeps only what you saved.
@@ -390,28 +397,6 @@ Settings.
 To redact an image you already have, click **Redact Image…** (or choose it in the File menu) or drop the image on the
 window. It opens in the same editor. The original isn't changed: saving makes a copy named after it (`Receipt
 redacted.png`) in the screenshots folder.
-
-## Ready to Attach
-
-In Stitch Clips, every video and screenshot you save in a session waits in **Ready to Attach**, above the bottom bar,
-newest first. It's there to drag into a web form, an email or a message. In Single Recording, they're in the window's
-list instead (see [Single Recording](#single-recording)).
-
-- Drag a file into a browser's upload field or drop area, or into any app that takes files. Click to pick a file, ⌘-click
-  or ⇧-click to pick more, then drag any picked file to take them all. They arrive oldest first, in the order you made
-  them.
-- Click a file's picture to preview it in Quick Look. Double-click a file to open it.
-  Right-click for **Open**, **Show in Finder**, **Copy**, **Share**, **Remove from List** and **Move to Trash**, and
-  **Check Redactions…** for a video that redacts text or has boxes drawn on it. **Copy** copies a lone screenshot as a
-  picture too, for pages that take a paste.
-- Point at a file for two buttons in its corner. **×** (**Remove from List**) takes it out of the list and leaves the file
-  where it is. The trash can (**Move to Trash**) also moves the file to the Trash, and takes it out of anywhere else it
-  shows, such as the saved video's card. Put it back from the Finder's Trash. If the file is one of several picked, both
-  act on them all. A video you've added back in as a clip isn't moved to the Trash.
-- **Show in Finder** shows them all, or just the picked ones.
-
-Dragging copies the file, so it stays where it is and in the list. A file you move or delete in the Finder drops off.
-**Clear Session** empties the list and can move its files to the Trash (see [Starting over](#starting-over)).
 
 ## Troubleshooting
 

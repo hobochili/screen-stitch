@@ -67,21 +67,19 @@ final class StitchModel {
     var sessionOutputs: [URL] = [] {
         didSet { scheduleSave() }
     }
-    // The session's saved videos and screenshots, oldest first. The Ready to Attach tray shows them newest first.
+    // The session's saved videos and screenshots, oldest first. The list shows them newest first.
     var readyFiles: [URL] = [] {
         didSet {
             scheduleSave()
             refreshReady()
-            if mode == .single { refreshRecentVideos() }
+            if page == .library { refreshRecentVideos() }
         }
     }
     // The tray's files that are still there, newest first, with their details, and the ones picked to drag together.
     var ready: [RecentVideo] = []
-    var readyPicks: Set<URL> = []
-    @ObservationIgnored var readyAnchor: URL?
-    // The files selected in Single Recording's list.
+    // The files selected in the list.
     var librarySelection: Set<URL> = []
-    // Set while files are dragged out of the tray or the clip list, so the window doesn't offer to take them back.
+    // Set while files are dragged out of the window, so it doesn't offer to take them back.
     var isDraggingOut = false
     // Boxes drawn by hand over clips, by clip file, for what the text search doesn't find.
     var drawnBoxes: [URL: [DrawnBox]] = [:] {
@@ -119,7 +117,7 @@ final class StitchModel {
             }
         }
     }
-    // Ready to Attach's files, which Quick Look shows in place of the selected rows after a click on one's picture.
+    // The list's files, which Quick Look shows in place of the stitch's selected rows.
     @ObservationIgnored var quickLookFiles: [URL]?
     // Tests replace it, so no panel opens.
     @ObservationIgnored var showQuickLookPanel: () -> Void = {
@@ -220,33 +218,32 @@ final class StitchModel {
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? StitchModel.defaultRecordingsFolder {
         didSet {
             StitchModel.defaults.set(recordingsFolder.path, forKey: "recordingsFolder")
-            if mode == .single { refreshRecentVideos() }
+            if page == .library { refreshRecentVideos() }
         }
     }
     var screenshotsFolder = StitchModel.defaults.string(forKey: "screenshotsFolder")
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? StitchModel.defaultScreenshotsFolder {
         didSet {
             StitchModel.defaults.set(screenshotsFolder.path, forKey: "screenshotsFolder")
-            if mode == .single { refreshRecentVideos() }
+            if page == .library { refreshRecentVideos() }
         }
     }
-    enum Mode: String {
+    // The window opens on everything made. The stitch keeps its clips while the list shows.
+    enum Page {
+        case library
         case stitch
-        case single
     }
 
-    var mode = StitchModel.defaults.string(forKey: "mode").flatMap { Mode(rawValue: $0) } ?? .stitch {
-        didSet { StitchModel.defaults.set(mode.rawValue, forKey: "mode") }
-    }
+    var page = Page.library
     var keepsOriginals = StitchModel.defaults.bool(forKey: "keepsOriginals") {
         didSet { StitchModel.defaults.set(keepsOriginals, forKey: "keepsOriginals") }
     }
-    // The newest Single Recording export, shown above the recent videos.
+    // The newest export of a recording made from the list, shown at its top.
     var singleExport: Export?
     var recentVideos: [RecentVideo] = []
     // Counts refreshes of recentVideos, so one that finishes after a newer one leaves the list alone.
     @ObservationIgnored var recentRefreshes = 0
-    // Single Recording's thumbnails, by file, since its videos aren't clips.
+    // The list's thumbnails, by file, since its files aren't clips.
     var videoThumbnails: [URL: NSImage] = [:]
 
     // Where the Redact Text list is remembered. Tests keep theirs to themselves.
@@ -387,8 +384,9 @@ final class StitchModel {
         panel.message = "Choose the videos to add"
         panel.prompt = "Add"
         present(panel) { [weak self] response in
-            guard response == .OK else { return }
-            self?.add(panel.urls)
+            guard let self, response == .OK else { return }
+            page = .stitch
+            add(panel.urls)
         }
     }
 
@@ -405,12 +403,13 @@ final class StitchModel {
         }
     }
 
-    // Images open to be redacted. In Stitch Clips, anything else is added as a clip.
+    // Images open to be redacted, and anything else is added to the stitch, which then shows.
     func drop(_ urls: [URL]) -> Bool {
         let images = urls.filter { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType?.conforms(to: .image)) == true }
         let others = urls.filter { !images.contains($0) }
         images.forEach { screenshots.open($0) }
-        if mode == .stitch, !others.isEmpty {
+        if !others.isEmpty {
+            page = .stitch
             add(others)
             return true
         }
@@ -533,7 +532,7 @@ final class StitchModel {
         }
         sessionRecordings.formUnion(saved.recordings)
         sessionOutputs = saved.outputs + sessionOutputs.filter { !saved.outputs.contains($0) }
-        // A session kept before the tray had only its videos.
+        // A session kept by an older version has only its videos.
         let ready = saved.ready ?? saved.outputs
         readyFiles = ready + readyFiles.filter { !ready.contains($0) }
         for (path, boxes) in saved.drawnBoxes ?? [:] where restored.contains(where: { $0.clip?.url.path == path }) {
@@ -1208,7 +1207,6 @@ final class StitchModel {
         sessionRecordings = []
         sessionOutputs = []
         readyFiles = []
-        readyPicks = []
         stopFollowing()
         drawnBoxes = [:]
         hiddenRecords = [:]

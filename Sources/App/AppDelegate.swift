@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keyMonitor: Any?
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        model.add(urls)
+        _ = model.drop(urls)
     }
 
     // Quit when the main window closes. AppKit's "terminate after last window closed" (SwiftUI turns it on for
@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return nil
             }
             guard Int(event.keyCode) == kVK_Space, modifiers.isEmpty, !(window.firstResponder is NSText) else { return event }
-            return MainActor.assumeIsolated { model.mode == .single ? model.toggleLibraryQuickLook() : model.toggleQuickLook() } ? nil : event
+            return MainActor.assumeIsolated { model.page == .library ? model.toggleLibraryQuickLook() : model.toggleQuickLook() } ? nil : event
         }
 
         // Quit the normal way on SIGTERM, so an export in progress cleans up.
@@ -107,10 +107,10 @@ extension AppDelegate: @preconcurrency QLPreviewPanelDataSource, @preconcurrency
         return items.indices.contains(index) ? items[index] as NSURL : nil
     }
 
-    // ↑ and ↓ move the list's selection, as in the Finder. Ready to Attach's files aren't rows, and several selected files
-    // are stepped through in Quick Look itself, so those are left to it.
+    // ↑ and ↓ move the selection, as in the Finder. Several selected files are stepped through in Quick Look itself, so
+    // those are left to it.
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        let single = model.mode == .single
+        let single = model.page == .library
         guard event.type == .keyDown, single ? model.librarySelection.count <= 1 : model.quickLookFiles == nil else { return false }
         let offset: Int
         switch Int(event.keyCode) {

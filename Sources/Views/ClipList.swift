@@ -296,7 +296,7 @@ struct ClipRow: View {
 }
 
 // Clicks and drags on a clip's picture, in AppKit, since the list's own drag only reorders rows. A drag takes its file,
-// or every selected clip's, out to another app. Like the tray, it takes the first click.
+// or every selected clip's, out to another app. It takes the first click, so a clip drags out from behind another app.
 struct ClipFileInput: NSViewRepresentable {
     let clip: Clip
     let model: StitchModel

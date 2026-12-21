@@ -126,9 +126,9 @@ final class RecordingFlow {
     var isWindowCovered = false
 
     var isRecording: Bool { state != .idle }
-    // Stitch Clips forgets the last target with the session's clips. Single Recording keeps it while the app is open.
+    // The stitch forgets the last target with its clips. The list keeps it while the app is open.
     var canReuseLastTarget: Bool {
-        lastTarget != nil && (model?.mode == .single || model?.clips.isEmpty == false)
+        lastTarget != nil && (model?.page == .library || model?.clips.isEmpty == false)
     }
     var isCapturing: Bool {
         if case .recording = state { true } else { false }
@@ -398,7 +398,7 @@ final class RecordingFlow {
 
     private func showSlate() {
         guard let model, model.showsSlate, let target = pendingTarget else { return }
-        overlays.showSlate(over: target, clipNumber: model.mode == .single ? 1 : model.clips.count + 1)
+        overlays.showSlate(over: target, clipNumber: model.page == .library ? 1 : model.clips.count + 1)
     }
 
     func beginRecording() {
@@ -560,7 +560,7 @@ final class RecordingFlow {
         case let .finished(url):
             endRecording()
             if let url, let model {
-                if model.mode == .single {
+                if model.page == .library {
                     model.compressRecording(url.standardizedFileURL)
                 } else {
                     model.sessionRecordings.insert(url.standardizedFileURL)

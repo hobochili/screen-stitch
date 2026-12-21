@@ -16,10 +16,9 @@ import Testing
         model.recordingsFolder = folder.url
         // Its own, since suites running alongside point the shared setting at folders of PNGs.
         model.screenshotsFolder = folder.url.appendingPathComponent("Screenshots")
-        model.mode = .single
+        model.page = .library
         model.keepsOriginals = false
         // Other suites' models read these settings, so only this model keeps them.
-        StitchModel.defaults.removeObject(forKey: "mode")
         StitchModel.defaults.removeObject(forKey: "keepsOriginals")
     }
 
@@ -231,16 +230,16 @@ import Testing
         #expect(flow.state == .ready("the entire screen"))
     }
 
-    @Test func stitchClipsForgetsTheLastTargetWithoutClips() async {
-        model.mode = .stitch
+    @Test func theStitchForgetsTheLastTargetWithoutClips() async {
+        model.page = .stitch
         flow.lastTarget = .display(id: 1, phrase: "the entire screen")
         flow.startRecording()
         #expect(flow.state == .picking)
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
-    func stitchClipsStillAddsRecordingsToTheList() async throws {
-        model.mode = .stitch
+    func theStitchAddsRecordingsAsClips() async throws {
+        model.page = .stitch
         let url = folder.file("take.mov")
         try makeVideo(url, width: 320, height: 240)
         flow.pickTarget()
@@ -252,7 +251,14 @@ import Testing
         #expect(model.exports.isEmpty && model.singleExport == nil)
     }
 
-    @Test func stitchClipsIsTheDefault() {
-        #expect(StitchModel().mode == .stitch)
+    @Test func theWindowOpensOnTheList() {
+        #expect(StitchModel().page == .library)
+    }
+
+    @Test func videosDroppedOnTheListGoToTheStitch() throws {
+        let video = folder.file("take.mov")
+        try Data("take".utf8).write(to: video)
+        #expect(model.drop([video]))
+        #expect(model.page == .stitch)
     }
 }
