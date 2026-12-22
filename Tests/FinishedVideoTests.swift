@@ -230,6 +230,28 @@ import Testing
         #expect(after.stitchedVideos == [video])
     }
 
+    @Test(.enabled(if: tools != nil, "needs FFmpeg"))
+    func severalSelectedVideosOpenTheStitchWithThem() async throws {
+        for name in ["a.mp4", "b.mp4", "c.mp4"] { try makeVideo(folder.file(name), width: 320, height: 240) }
+        let videos = ["a.mp4", "b.mp4", "c.mp4"].map { folder.file($0).standardizedFileURL }
+        let screenshot = try file("shot.png")
+        #expect(model.videosToStitch(from: [videos[0], screenshot, videos[1]]) == [videos[0], videos[1]])
+        #expect(model.stitchTitle(for: [videos[0]]) == "Stitch 1 Video")
+        #expect(model.stitchTitle(for: Array(videos.prefix(2))) == "Stitch 2 Videos")
+        model.stitch(Array(videos.prefix(2)))
+        #expect(model.page == .stitch)
+        // Still being read, they already count as in the stitch.
+        #expect(model.videosToStitch(from: videos) == [videos[2]])
+        await settle { model.clips.count == 2 }
+        #expect(Set(model.clips.map(\.url)) == Set(videos.prefix(2)))
+        #expect(model.stitchTitle(for: [videos[2]]) == "Add 1 to Stitch")
+        model.stitch([videos[2]])
+        await settle { model.clips.count == 3 }
+        #expect(model.clips.count == 3 && model.videosToStitch(from: videos).isEmpty)
+        // They stay in the list, and keep their files.
+        #expect(names == ["a.mp4", "b.mp4", "c.mp4", "shot.png"])
+    }
+
     // The list still offers to check a video after its session is cleared.
     @Test func clearingTheSessionKeepsWhatASavedVideoRedacts() throws {
         let video = try file("a.mp4"), gone = folder.file("gone.mp4").standardizedFileURL

@@ -38,8 +38,9 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
   back from the Finder's Trash.
 - Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…**, **Rename…** and **Move to Trash**,
-  and **Check Redactions…** for a video that redacts something. A file outside the recordings and screenshots folders,
-  such as one saved before you changed the folder, also has **Remove from List**, which leaves the file where it is.
+  a way to stitch the videos, and **Check Redactions…** for a video that redacts something. A file outside the
+  recordings and screenshots folders, such as one saved before you changed the folder, also has **Remove from List**,
+  which leaves the file where it is.
 - **Rename…** turns the row's name into a text field and renames the file. Press Return to finish, or Esc to leave it as it
   was. It never replaces another file: if the name is taken, Screen Stitch says so and you can type another. A file that's
   also a clip in the stitch can't be renamed.
@@ -51,8 +52,12 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
   and quality, which the stitch uses too.
 - Each recording is redacted as it's compressed, with the text on the [Redact Text](#redacting-text) list.
-- Adding or dropping videos opens [the stitch](#stitching) with them, since there's nothing to do with a video you
-  already have but stitch it.
+- To make one video from several, select them and click **Stitch 3 Videos** in the toolbar, which counts the ones you've
+  selected. If [the stitch](#stitching) already has clips, the button says **Add 3 to Stitch** and puts them with those
+  clips. The right-click menu has the same, for a single video too. Screenshots in the selection are left out, and so are
+  videos already in the stitch.
+- Adding or dropping videos opens the stitch with them, since there's nothing to do with a video you already have but
+  stitch it.
 
 ## Recording
 
@@ -162,6 +167,7 @@ the File menu.
 
 ## Adding clips you already have
 
+- Select videos in [the list](#the-list) and click **Stitch 3 Videos** in the toolbar.
 - Click **Add Videos…** (⌘O) or drop video files on the window or the Dock icon. The stitch opens with them, even from
   the list. Anything that isn't a readable video is skipped, with a warning.
 - While the stitch shows, choose **Watch for Recordings** in the File menu, or click it in the toolbar once you have clips, to pick up

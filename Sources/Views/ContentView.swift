@@ -137,13 +137,7 @@ struct ContentView: View {
             }
             if !locked, model.page == .library {
                 ToolbarItem {
-                    Button { model.page = .stitch } label: {
-                        Label("Stitch", systemImage: "film.stack")
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .help(model.clips.isEmpty ? "Record takes or add videos, and stitch them into one"
-                        : model.clips.count == 1 ? "Back to the stitch, with 1 clip" : "Back to the stitch, with \(model.clips.count) clips")
-                    .disabled(model.recording.isRecording)
+                    StitchButton()
                 }
             }
             if model.page == .stitch, !model.clips.isEmpty {
@@ -170,6 +164,24 @@ struct ContentView: View {
                 }
             }
         }
+    }
+}
+
+// Opens the stitch, with the videos selected in the list once there are several. A single one selected is often only
+// what was clicked last.
+struct StitchButton: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        let videos = model.librarySelection.count < 2 ? [] : model.videosToStitch(from: model.selectedFiles)
+        Button { model.stitch(videos) } label: {
+            Label(videos.isEmpty ? "Stitch" : model.stitchTitle(for: videos), systemImage: "film.stack")
+                .labelStyle(.titleAndIcon)
+        }
+        .help(!videos.isEmpty ? "Open the stitch with the selected videos added"
+            : model.clips.isEmpty ? "Record takes or add videos, and stitch them into one"
+            : model.clips.count == 1 ? "Back to the stitch, with 1 clip" : "Back to the stitch, with \(model.clips.count) clips")
+        .disabled(model.recording.isRecording)
     }
 }
 

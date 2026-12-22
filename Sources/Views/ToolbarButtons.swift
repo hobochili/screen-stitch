@@ -11,7 +11,8 @@ struct RedactTextButton: View {
                 Label {
                     Text(verbatim: status.names)
                         .lineLimit(1)
-                        .frame(maxWidth: 220)
+                        // Beside Restart to Update, longer names would push this button out of the smallest window.
+                        .frame(maxWidth: model.update == nil ? 220 : 90)
                 } icon: {
                     Image(systemName: "text.redaction")
                 }

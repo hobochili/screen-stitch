@@ -33,9 +33,12 @@ extension StitchModel {
         return failed.reversed() + exports.filter(\.isActive).reversed()
     }
 
+    // In list order.
+    var selectedFiles: [URL] { library.map(\.url).filter { librarySelection.contains($0) } }
+
     // What a button or the menu on a file acts on: every selected file in list order if it's one of them, or else just it.
     func libraryTargets(_ file: URL) -> [URL] {
-        librarySelection.contains(file) ? library.map(\.url).filter { librarySelection.contains($0) } : [file]
+        librarySelection.contains(file) ? selectedFiles : [file]
     }
 
     // Dragged files arrive oldest first, in the order they were made.

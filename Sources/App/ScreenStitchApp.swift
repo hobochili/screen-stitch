@@ -109,7 +109,7 @@ struct EditCommands: View {
         Divider()
         Button("Move to Trash") {
             if model.page == .library {
-                model.trashSaved(model.library.map(\.url).filter { model.librarySelection.contains($0) })
+                model.trashSaved(model.selectedFiles)
             } else {
                 model.trashItems(model.selection)
             }

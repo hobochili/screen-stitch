@@ -171,6 +171,11 @@ struct LibraryMenu: View {
             if files.count == 1, let file = files.first, model.hiddenRecord(for: file)?.isEmpty == false {
                 Button("Check Redactions…") { model.checkHiddenText(in: file) }
             }
+            let videos = model.videosToStitch(from: files)
+            if model.page == .library, model.tools != nil, !videos.isEmpty {
+                Button(model.stitchTitle(for: videos)) { model.stitch(videos) }
+                    .disabled(model.recording.isRecording)
+            }
             Divider()
             if files.count == 1, let file = files.first {
                 Button("Rename…") { model.startRenaming(file) }

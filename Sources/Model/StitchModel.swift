@@ -401,8 +401,7 @@ final class StitchModel {
         panel.prompt = "Add"
         present(panel) { [weak self] response in
             guard let self, response == .OK else { return }
-            page = .stitch
-            add(panel.urls)
+            stitch(panel.urls)
         }
     }
 
@@ -425,11 +424,27 @@ final class StitchModel {
         let others = urls.filter { !images.contains($0) }
         images.forEach { screenshots.open($0) }
         if !others.isEmpty {
-            page = .stitch
-            add(others)
+            stitch(others)
             return true
         }
         return !images.isEmpty
+    }
+
+    // The videos among some of the list's files that the stitch doesn't have yet.
+    func videosToStitch(from files: [URL]) -> [URL] {
+        let known = Set(clips.map(\.url)).union(probing)
+        return files.filter { !Self.isImage($0) && !known.contains($0) }
+    }
+
+    // Says when they'd join clips already there, so takes from two videos don't get mixed.
+    func stitchTitle(for videos: [URL]) -> String {
+        if !clips.isEmpty || isProbing { return "Add \(videos.count) to Stitch" }
+        return videos.count == 1 ? "Stitch 1 Video" : "Stitch \(videos.count) Videos"
+    }
+
+    func stitch(_ videos: [URL]) {
+        page = .stitch
+        add(videos)
     }
 
     func add(_ urls: [URL]) {
