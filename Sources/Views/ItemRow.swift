@@ -18,13 +18,15 @@ struct ItemBadge {
     var kind = Kind.redacts
 }
 
-// The row every list uses: an optional number, the picture, what it is, and its buttons stacked in a column on the
-// right. The input covers the picture and details, so a list that reorders by dragging puts its own on the picture.
+// The row every list uses: an optional number, the picture, what it is, and its buttons, in a bar that shows on
+// hover. The input covers the picture and details, so a list that reorders by dragging puts its own on the picture.
 struct ItemRow<Picture: View, Details: View, Input: View>: View {
     // A clip's place in the video. An empty one keeps the column, for a title card.
     var number: String?
     // Buttons under the details, outside the input so they can be clicked.
     var actions: AnyView?
+    // Shows the buttons all the time, for one that stops or dismisses something.
+    var keepsButtons = false
     let buttons: [RowButton]
     @ViewBuilder let picture: Picture
     @ViewBuilder let details: Details
@@ -57,29 +59,83 @@ struct ItemRow<Picture: View, Details: View, Input: View>: View {
                 .contentShape(Rectangle())
                 .overlay(input)
             }
-            VStack(spacing: 1) {
-                ForEach(buttons) { button in
-                    Button(action: button.action) {
-                        Image(systemName: button.symbol)
-                            .frame(width: 26, height: 18)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .help(button.label)
-                    .accessibilityLabel(button.label)
-                }
+            if keepsButtons {
+                RowButtons(buttons: buttons)
             }
-            .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .modifier(HoverButtons(buttons: keepsButtons ? [] : buttons))
+    }
+}
+
+struct RowButtons: View {
+    let buttons: [RowButton]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(buttons) { button in
+                Button(action: button.action) {
+                    Image(systemName: button.symbol)
+                        .frame(width: 30, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(button.label)
+                .accessibilityLabel(button.label)
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+// A bar of the row's buttons over its right end, once the pointer has rested there a moment, so crossing the list
+// doesn't flash one on every row.
+struct HoverButtons: ViewModifier {
+    let buttons: [RowButton]
+    @State private var isShown = false
+    @State private var pending: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .trailing) {
+                if isShown, !buttons.isEmpty {
+                    RowButtons(buttons: buttons)
+                        .padding(3)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+                        .transition(.opacity)
+                }
+            }
+            .onHover { inside in
+                pending?.cancel()
+                guard inside else {
+                    withAnimation(.easeOut(duration: 0.1)) { isShown = false }
+                    return
+                }
+                pending = Task {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { isShown = true }
+                }
+            }
+            // VoiceOver has no pointer to rest on the row.
+            .accessibilityActions {
+                ForEach(buttons) { button in
+                    Button(button.label, action: button.action)
+                }
+            }
     }
 }
 
 extension ItemRow where Details == ItemText {
     init(number: String? = nil, title: String, detail: String? = nil, badge: ItemBadge? = nil, progress: Double? = nil,
-         isSaved: Bool = false, actions: AnyView? = nil, buttons: [RowButton], @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
+         isSaved: Bool = false, actions: AnyView? = nil, keepsButtons: Bool = false, buttons: [RowButton],
+         @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
         self.number = number
         self.actions = actions
+        self.keepsButtons = keepsButtons
         self.buttons = buttons
         self.picture = picture()
         details = ItemText(title: title, detail: detail, badge: badge, progress: progress, isSaved: isSaved)

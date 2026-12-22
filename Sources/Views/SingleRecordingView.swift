@@ -364,7 +364,7 @@ struct ExportItemRow: View {
         let failed = if case .failed = export.status { true } else { false }
         ItemRow(title: ItemText.title(of: export.output), detail: failed ? nil : export.statusText,
                 badge: failed ? ItemBadge(text: export.statusText, kind: .warns) : nil,
-                progress: export.status == .running ? export.progress : nil, buttons: buttons(failed: failed)) {
+                progress: export.status == .running ? export.progress : nil, keepsButtons: true, buttons: buttons(failed: failed)) {
             ItemPicture(image: export.picture, duration: export.duration, dims: !failed)
         } input: {
             EmptyView()

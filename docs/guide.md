@@ -33,7 +33,7 @@ in Finder**. If saving fails, the row says why until you dismiss it.
 
 - Click a row to select it, and ⌘-click or ⇧-click to select more. Drag any selected row into Slack, Mail, a form or any
   app that takes files, and they all go, oldest first. Double-click a row to open it.
-- Each row has the same three buttons on its right: the eye opens Quick Look, the next copies the file (a lone
+- Rest the pointer on a row for a bar of buttons at its right end: the eye opens Quick Look, the next copies the file (a lone
   screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
   they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
   back from the Finder's Trash.
@@ -177,7 +177,7 @@ the File menu.
 - Each row shows the clip's picture with its length, then when it was recorded, its size in pixels and on disk, and
   what it redacts, for example "Redacts “9611” in 3 places · 2 boxes drawn". Click a
   row to select it, ⌘-click or ⇧-click to select several, and ↑ and ↓ to move.
-- The buttons on the right of a row are **Quick Look** (the eye), **Draw Redactions…** (the dashed box) and **Remove
+- Rest the pointer on a row for its buttons, at its right end: **Quick Look** (the eye), **Draw Redactions…** (the dashed box) and **Remove
   from List** (⊖). Space opens Quick Look on the selected rows too, as in the Finder, and while it's open, ↑ and ↓ switch
   clips. Double-click a clip's picture to open it.
 - Drag a clip's picture out of the window for its file, or the files of every selected clip. Dragging anywhere else on
@@ -188,7 +188,7 @@ the File menu.
 
 ## Removing clips
 
-Click a row's ⊖, select rows and press Delete (⌫), or choose **Remove from List** in the row's menu. The clips leave the
+Point at a row and click ⊖, select rows and press Delete (⌫), or choose **Remove from List** in the row's menu. The clips leave the
 list, but their files stay where they are. The bottom bar says what was removed and offers **Undo**. It also offers
 **Move to Trash** when every removed clip was recorded in Screen Stitch this session.
 
@@ -211,7 +211,7 @@ Title cards put text between clips. Add them from **Title Cards** in the list he
 - **Add Title Card** adds a card after the selected row, or at the end.
 
 A card is a row you can drag like a clip. Type its text, set how many seconds it shows (0.25 to 10) and choose **Dark**
-or **Light**. The eye shows the card in Quick Look as it will look in the video, and ⊖ removes it. In the video, it fills the frame with large, centered text and has no sound.
+or **Light**. Point at the row for its buttons: the eye shows the card in Quick Look as it will look in the video, and ⊖ removes it. In the video, it fills the frame with large, centered text and has no sound.
 
 Title cards aren't files, so they don't survive **Clear Session**.
 
@@ -282,7 +282,7 @@ Redactions…** is there even when nothing was redacted. Play the video through 
 
 ### Drawing redactions
 
-To pick what to redact by pointing at it in the video, click the dashed box on the right of a clip's row, or right-click
+To pick what to redact by pointing at it in the video, point at the clip's row and click the dashed box, or right-click
 the clip and choose **Draw Redactions…**. The clip opens in a player nearly as big as the window. Find a moment where the thing
 shows, then pause. Space plays and pauses, and ← and → step one frame.
 
