@@ -38,9 +38,6 @@ struct ContentView: View {
                     BottomBar()
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                if model.tools != nil {
-                    WindowFooter()
-                }
             }
             .background(.background)
             .animation(.snappy, value: shows)
@@ -124,6 +121,11 @@ struct ContentView: View {
                         .disabled(model.recording.isRecording)
                 }
             }
+            if model.update != nil {
+                ToolbarItem {
+                    RestartToUpdateButton()
+                }
+            }
             // Shown once anything has been exported, so finished exports and the log stay in reach, and while text is
             // searched for.
             if !model.exports.isEmpty || !model.searchesToShow.isEmpty {
@@ -163,6 +165,11 @@ struct ContentView: View {
                     Button("Add Videos…", systemImage: "plus") { model.chooseFiles() }
                         .help("Add video files to the list")
                         .disabled(locked)
+                }
+            }
+            if !locked {
+                ToolbarItem {
+                    RedactTextButton()
                 }
             }
         }

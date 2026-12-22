@@ -89,6 +89,29 @@ struct StatusLine: View {
             ExportsLine()
         case .saved:
             SavedVideoLine()
+        case .redacting:
+            if let status = model.hidingStatus, let line = model.hidingLine {
+                HStack(spacing: 6) {
+                    if status.warns {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    Text(verbatim: line)
+                        .foregroundStyle(status.warns ? .primary : .secondary)
+                        .lineLimit(1)
+                    if let note = status.note {
+                        Text(verbatim: "· \(note)")
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                    if status.warns {
+                        Button("Redact Text…") { model.showsHideTextList = true }
+                            .fixedSize()
+                    }
+                }
+                .help([line, status.note].compactMap { $0 }.joined(separator: ". "))
+            }
         case .watching:
             if let folder = model.watchFolder {
                 HStack(spacing: 6) {

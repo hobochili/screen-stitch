@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-// What the user reads about redaction: the footer, the list's statuses and the saved video's notes.
+// What the user reads about redaction: the stitch's status line, the list's statuses and the saved video's notes.
 @MainActor
 @Suite struct RedactionStatusTests {
     private func searched(_ model: StitchModel) async throws {
@@ -23,6 +23,8 @@ import Testing
         #expect(status.note == "If they're in the video, they won't be covered.")
         #expect(status.warns)
         #expect(model.hiddenTextState(model.hiddenText[0])?.warns == true)
+        #expect(model.barStatus == .redacting)
+        #expect(model.hidingLine == "Redacting 9611 and 9820 · Not found in this clip")
     }
 
     @Test func turningRedactionOffClearsTheStatus() {

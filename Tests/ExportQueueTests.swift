@@ -96,7 +96,8 @@ struct ExportQueueTests {
         #expect(model.joinTitle == "Combine Without Compressing…")
     }
 
-    // The bar's percentage counts the search as the first part of the save, so the footer and list don't add their own.
+    // The bar's percentage counts the search as the first part of the save, so the redaction status and list don't add
+    // their own.
     @Test func aSearchTheSaveIsWaitingOnShowsOneProgress() async throws {
         let model = try model(["1.mov"])
         model.addHiddenText("9611")
@@ -108,7 +109,7 @@ struct ExportQueueTests {
         // The save's row in the Exports list shows its search, so the list has no row of its own for it.
         #expect(model.searchesToShow.isEmpty)
         #expect(model.hidingStatus?.detail == "Looking through the clip for the save…")
-        // With the bar showing something else, the footer is the only place left for it.
+        // Once something outranks the save in the bar, the status gives the search's own progress.
         model.notice = "Removed 1 clip."
         #expect(model.hidingStatus?.detail == "Looking through the clip…")
         model.notice = nil

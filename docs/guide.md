@@ -9,8 +9,9 @@ Screen Stitch opens on [the list](#the-list) of everything you've made, newest f
 small MP4 as soon as you stop, and each screenshot you keep shows there too, ready to drag into a form or a message. To
 make one video from several takes, click **Stitch** in the toolbar (see [Stitching](#stitching)).
 
-The footer, a thin strip along the very bottom of the window, has the [Redact Text](#redacting-text) switch and the
-folder recordings save to.
+**Redact Text**, at the right end of the toolbar, covers the text you choose in everything you save. While it's on,
+the button names that text in color (see [Redacting text](#redacting-text)). Once a newer build is installed,
+**Restart to Update** shows in the toolbar too.
 
 ## The list
 
@@ -39,7 +40,7 @@ Recordings wait their turn.
 - Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
   compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
   and quality, which the stitch uses too.
-- Each recording is redacted as it's compressed, with the text in the [footer's](#redacting-text) list.
+- Each recording is redacted as it's compressed, with the text on the [Redact Text](#redacting-text) list.
 - Adding or dropping videos opens [the stitch](#stitching) with them, since there's nothing to do with a video you
   already have but stitch it.
 
@@ -96,9 +97,9 @@ your voice is recorded, not the sound your Mac plays.
 
 ### Where recordings go
 
-Recordings save to `~/Movies/Screen Stitch` unless you change it. Click the folder path in the footer or in the
-sheet to **Show in Finder** or **Change Folder…**. Settings has both too, plus **Use Default** once you've changed the
-folder.
+Recordings save to `~/Movies/Screen Stitch` unless you change it. Settings shows the folder, with **Change…**, **Show in
+Finder**, and **Use Default** once you've changed it. Click the folder path in the sheet for **Show in Finder** or
+**Change Folder…**. **File › Show Recordings Folder** opens it in the Finder.
 
 ## Shortcuts
 
@@ -205,27 +206,28 @@ Title cards aren't files, so they don't survive **Clear Session**.
 
 ## Redacting text
 
-To redact something from the video, such as the last four digits of a card, turn on **Redact Text** in the footer at
-the bottom of the window (or choose **Redact Text…** in the Edit menu). A small sheet opens. Type the text and click
-**Add** (or press Return). Pasting several lines adds each one. Screen Stitch then looks through every clip for it, even
-as the page scrolls, and covers each place it finds with a solid black box when you combine. The footer is there before
-you have any clips, so you can set it up before you record.
+To redact something from the video, such as the last four digits of a card, click **Redact Text** at the right end of
+the toolbar (or choose **Redact Text…** in the Edit menu). A small sheet opens. Type the text and click **Add** (or press
+Return). Pasting several lines adds each one. Screen Stitch then looks through every clip for it, even as the page
+scrolls, and covers each place it finds with a solid black box when you combine. The button is there on the list and
+on the stitch, before you have any clips, so you can set it up before you record.
 
 The boxes are permanent in the saved video. The covered pixels are replaced, not overlaid, so no one can remove a box to
 see what was under it. Your original recordings are unchanged, so share only the saved video.
 
 The sheet lists your text with a checkbox on each. A checked entry is redacted, and the status beside it says how often
 it was found. Uncheck an entry to stop redacting it for now, or click ⓧ (**Stop Redacting**) to remove it. Screen Stitch
-remembers the list between sessions. While anything is redacted, the footer's switch is on and the footer says what,
-for example "Redact Text · 9611 and 9820 · Looking through clip 2 of 5… 40%". Click the words to reopen the sheet.
+remembers the list between sessions. While anything is redacted, the toolbar button names it in color, for example
+"9611 and 9820". Click it to reopen the sheet. On the stitch, while the search runs, the bottom bar says so, for example
+"Redacting 9611 and 9820 · Looking through clip 2 of 5… 40%".
 
-Text that isn't found isn't covered. When that happens, the status turns orange and the footer says "If it's in the
-video, it won't be covered." If you can see the text in a clip, add it again the way it's written there, or
-[draw a box over it](#drawing-redactions).
+Text that isn't found isn't covered. When that happens, the status turns orange and the bottom bar says "If it's in the
+video, it won't be covered.", with **Redact Text…** to open the sheet. If you can see the text in a clip, add it again
+the way it's written there, or [draw a box over it](#drawing-redactions).
 
-Turning the footer's switch off, or the one at the top right of the sheet, keeps your list but redacts nothing, and the
-list turns grey. Turning it on again opens the sheet. **Clear List…** at the bottom left removes every entry, after
-asking first.
+The switch at the top right of the sheet turns redaction off. That keeps your list but redacts nothing, the list turns
+grey, and the toolbar button goes back to its plain symbol. **Clear List…** at the bottom left removes every entry,
+after asking first.
 
 The search runs by itself in the background, one clip at a time, and **Exports** in the toolbar shows how far it has got. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
@@ -237,10 +239,9 @@ text.
 
 When you click **Combine & Compress…**, Screen Stitch waits for any search still running, then redacts the text and
 compresses. The bottom bar shows each step, such as "Looking through clip 2 of 5", then "Redacting “clip.mov”".
-The search is the same one the footer shows, so while the save waits on it, the footer says "Looking through the clip
-for the save…" and leaves the percentage to the bottom bar, which counts the search as the first part of the save.
+The bottom bar counts the search as the first part of the save.
 
-If a clip can't be searched, the footer says "Couldn't search “clip name”", and the bottom bar says why. Combining tries the search
+If a clip can't be searched, the bottom bar says why, then "Couldn't search “clip name”" once you dismiss that. Combining tries the search
 again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
 for example because it's rotated, the message says to remove it from the list.
 

@@ -92,6 +92,7 @@ struct FileCommands: View {
             .keyboardShortcut("o", modifiers: [.command, .shift])
         Toggle("Watch for Recordings", isOn: Binding(get: { model.isWatching }, set: { $0 ? model.startWatching() : model.stopWatching() }))
             .disabled(model.tools == nil || model.page == .library)
+        Button("Show Recordings Folder") { model.showRecordingsFolder() }
         Divider()
         Button("Sort by Date") { model.sortByDate() }
             .disabled(busy || model.clips.count < 2)

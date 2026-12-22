@@ -38,7 +38,7 @@ The version is a marketing version and a build number, such as **1.0 (56)**. The
 ## Updating
 
 A running copy checks every few seconds whether the build where it runs from comes from a different commit. If so, it
-offers **Restart to Update** in its window's footer and the Screen Stitch menu, and the footer's tooltip lists the
+offers **Restart to Update** in its window's toolbar and the Screen Stitch menu, and the button's tooltip lists the
 commits since its own.
 
 **Screen Stitch › Check for Updates…** fetches `main` from `origin` into the source checkout and lists the commits the

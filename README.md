@@ -61,8 +61,8 @@ git pull
 ./build.sh --install
 ```
 
-Either way, Screen Stitch keeps running and shows **Restart to Update** at the bottom right of its window and in the
-Screen Stitch menu. Click it when you're ready. You can't restart while you're recording or saving a video. The version
+Either way, Screen Stitch keeps running and shows **Restart to Update** in its window's toolbar and in the Screen
+Stitch menu. Click it when you're ready. You can't restart while you're recording or saving a video. The version
 is in **About Screen Stitch** and Settings.
 
 ## Quick start

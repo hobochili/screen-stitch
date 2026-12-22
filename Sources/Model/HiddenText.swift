@@ -37,13 +37,14 @@ struct HiddenRecord: Codable, Equatable {
     var missing: [String] { texts.filter { text in !textPlaces.contains { $0.text == text } } }
 }
 
-// What the footer says beside Redact Text, in parts, so a long search state is cut short before the names.
+// What Redact Text is covering, and what its search in the stitch's clips is doing or found.
 struct HidingStatus: Equatable {
     var names: String
     var detail: String?
     // What not-found text or a failed search means for the saved video.
     var note: String?
     var warns = false
+    var searching = false
 }
 
 // Looks for hidden text in one clip and keeps what it found, on disk too, so a relaunch doesn't read the clip again.
@@ -365,10 +366,10 @@ extension StitchModel {
         clips.first { textSearches[$0.url]?.isBusy == true }
     }
 
-    // Whether the bottom bar shows this clip's search, as the first step of the save in progress. The footer and the
-    // list then leave its percentage out, since the bar's counts the whole save.
+    // Whether the bottom bar shows this clip's search, as the first step of the save in progress. The Redact Text list
+    // then leaves its percentage out, since the bar's counts the whole save.
     func saveShowsSearch(of clip: Clip) -> Bool {
-        guard barStatus == .saving, let export = runningExport, !export.texts.isEmpty, !export.joins else { return false }
+        guard barStatusAboveRedaction == .saving, let export = runningExport, !export.texts.isEmpty, !export.joins else { return false }
         return export.clips.contains { $0.url == clip.url } && needsSearch(clip, for: export.texts)
     }
 
@@ -502,7 +503,7 @@ extension StitchModel {
         }
     }
 
-    // The header's line: what's redacted, then what the search is doing or found.
+    // The stitch's status line: what's redacted, then what the search is doing or found.
     var hidingLine: String? {
         guard let status = hidingStatus else { return nil }
         return (["Redacting \(status.names)"] + (status.detail.map { [$0] } ?? [])).joined(separator: " · ")
@@ -517,6 +518,7 @@ extension StitchModel {
         guard !clips.isEmpty else { return status }
         if let clip = searchingClip ?? clips.first(where: { needsSearch($0) }), let index = clips.firstIndex(of: clip) {
             let search = textSearches[clip.url]
+            status.searching = true
             if saveShowsSearch(of: clip) {
                 status.detail = search?.isPreparing == true ? "Getting text recognition ready for the save…"
                     : clips.count == 1 ? "Looking through the clip for the save…" : "Looking through the clips for the save…"

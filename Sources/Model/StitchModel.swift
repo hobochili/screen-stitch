@@ -304,21 +304,29 @@ final class StitchModel {
     }
 
     enum BarStatus: Hashable {
-        case recording, failed, warning, notice, saving, saved, watching, summary
+        case recording, failed, warning, notice, saving, saved, redacting, watching, summary
     }
 
-    // The bottom bar's one status line, most important first. A notice outranks saving because it lasts only a few
-    // seconds and may offer Undo, which a long export would otherwise hide.
+    // The bottom bar's one status line, most important first. Redact Text's search shows while it runs or when it
+    // warns. Once everything is found, the rows say where.
     var barStatus: BarStatus? {
+        if let status = barStatusAboveRedaction { return status }
+        if let status = hidingStatus, status.searching || status.warns { return .redacting }
+        if isWatching { return .watching }
+        if clips.isEmpty { return nil }
+        return .summary
+    }
+
+    // What outranks Redact Text's search, which asks this whether a save shows. A notice outranks saving because it
+    // lasts only a few seconds and may offer Undo, which a long export would otherwise hide.
+    var barStatusAboveRedaction: BarStatus? {
         if recording.isCapturing { return .recording }
         if case .failed = state { return .failed }
         if warning != nil { return .warning }
         if notice != nil { return .notice }
         if isExporting { return .saving }
         if newsVideo != nil { return .saved }
-        if isWatching { return .watching }
-        if clips.isEmpty { return nil }
-        return .summary
+        return nil
     }
 
     // Every video saved this session that's still there, newest first. Unlike existingOutputs, this includes one added
