@@ -127,6 +127,7 @@ That can take a few minutes. A render file with `@testable import SS` then build
   `constrainFrameRect(_:to:)`, and set `ignoresMouseEvents`. Set the origin far off screen after creating the window,
   since creating a titled one puts it on a display without calling the override. Use `orderBack(nil)`, then read its
   bounds with `CGWindowListCopyWindowInfo`. They're empty for a moment. Order it out at once if they touch a display.
+  An alpha of 0 doesn't stop a window swallowing clicks. Popovers and sheets are windows of their own and need the same.
 - Prominent buttons draw grey unless the window is key. Subclass `NSWindow` to return true from `isKeyWindow` and
   `isMainWindow`, and set `.environment(\.controlActiveState, .key)`. The selected segment of a segmented picker still
   draws blank.
