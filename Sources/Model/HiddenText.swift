@@ -478,10 +478,20 @@ extension StitchModel {
         let search = textSearches[clip.url]
         let texts = activeHiddenText.compactMap { text -> String? in
             let count = Self.places(of: search?.found[text] ?? [], duration: clip.duration).count
-            return count == 0 ? nil : "“\(text)” in \(count == 1 ? "1 place" : "\(count) places")"
+            return count == 0 ? nil : Self.placesPhrase(text, count)
         }
         let boxes = boxes(in: clip).count
         return texts.isEmpty && boxes == 0 ? nil : Self.redactsLine(texts: texts, boxes: boxes)
+    }
+
+    // What a saved video redacts, worded as its clips' rows were.
+    static func redactsLine(_ record: HiddenRecord) -> String {
+        redactsLine(texts: record.texts.map { text in placesPhrase(text, record.textPlaces.filter { $0.text == text }.count) },
+                    boxes: record.drawnPlaces.count)
+    }
+
+    private static func placesPhrase(_ text: String, _ count: Int) -> String {
+        "“\(text)” in \(count == 1 ? "1 place" : "\(count) places")"
     }
 
     // Boxes are what covers, not what's covered, so they're counted apart from the text: "Redacts “9611” · 1 box drawn",
@@ -594,13 +604,10 @@ extension StitchModel {
         review.step(1)
     }
 
-    // What the Edit menu's Check Redactions… opens: the newest saved video that redacts anything, in the mode showing.
+    // What the Edit menu's Check Redactions… opens: the newest video that redacts anything, on the page showing.
     var newestRedactionCheck: (() -> Void)? {
-        if page == .library {
-            guard let export = singleExport, case .done = export.status, export.record?.isEmpty == false else { return nil }
-            return { [weak self] in self?.checkHiddenText(in: export) }
-        }
-        guard let video = savedVideos.first(where: { hiddenRecord(for: $0)?.isEmpty == false }) else { return nil }
+        let videos = page == .library ? library.map(\.url) : savedVideos
+        guard let video = videos.first(where: { hiddenRecord(for: $0)?.isEmpty == false }) else { return nil }
         return { [weak self] in self?.checkHiddenText(in: video) }
     }
 

@@ -45,7 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.updateGlobalShortcuts()
         model.startLookingForUpdates()
         model.restoreSession()
-        DispatchQueue.global(qos: .utility).async { StitchModel.removeLeftoverRedactionFiles() }
+        let folder = model.recordingsFolder
+        DispatchQueue.global(qos: .utility).async {
+            StitchModel.removeLeftoverRedactionFiles()
+            StitchModel.removeUnfinishedVideos(in: folder)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

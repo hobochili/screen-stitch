@@ -72,8 +72,8 @@ is in **About Screen Stitch** and Settings.
 3. Click **Stop** when you're done. The recording is compressed and shows at the top of the list. Drag it into Slack, a
    form or a message.
 4. For one video from several takes, click **Stitch**, then record each take (**Record Again** reuses what you picked)
-   or click **Add Videos…**. Drag the clips into order, click **Combine & Compress…** and choose where to save the
-   video.
+   or click **Add Videos…**. Drag the clips into order and click **Combine & Compress**. The video shows at
+   the top of the list, ready to drag out.
 
 ## Learn more
 

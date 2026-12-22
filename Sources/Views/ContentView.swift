@@ -75,17 +75,17 @@ struct ContentView: View {
             }
         )) {
             TargetPicker()
-                .environment(model)
+                .savedNotice(model)
         }
         .sheet(item: Binding(get: { model.redactingClip }, set: { if $0 == nil { model.closeRedactions() } })) { redaction in
             // Nearly as big as the window, since small print needs room to click and box.
             DrawRedactionsSheet(redaction: redaction)
                 .frame(width: max(windowSize.width - 60, 700), height: max(windowSize.height - 60, 500))
-                .environment(model)
+                .savedNotice(model)
         }
         .sheet(isPresented: Binding(get: { model.showsHideTextList }, set: { model.showsHideTextList = $0 })) {
             HideTextListSheet()
-                .environment(model)
+                .savedNotice(model)
         }
         .sheet(item: Binding(get: { model.hiddenTextReview }, set: { if $0 == nil { model.closeHiddenTextReview() } }), onDismiss: {
             if model.opensHideTextListAfterReview {
@@ -95,7 +95,7 @@ struct ContentView: View {
         }) { review in
             HiddenTextReviewSheet(review: review)
                 .frame(width: max(windowSize.width - 60, 920), height: max(windowSize.height - 60, 600))
-                .environment(model)
+                .savedNotice(model)
         }
         .overlay {
             if model.isDropTargeted {

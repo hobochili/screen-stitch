@@ -154,12 +154,15 @@ import Testing
         #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM.mp4") == "Recording")
         #expect(title("Screen Stitch 2026-12-02 at 9.14.08 AM 2.mp4") == "Recording")
         #expect(title("Screenshot 2026-12-04 at 12.24.56 PM.png") == "Screenshot")
+        #expect(title("Stitched 2026-12-22 at 10.41.12 AM.mp4") == "Stitched Video")
+        #expect(title("Compressed 2026-12-22 at 10.41.12 AM 2.mp4") == "Compressed Video")
+        #expect(title("Stitched together.mp4") == "Stitched together")
         #expect(title("Checkout retry.mp4") == "Checkout retry")
         #expect(title("Receipt redacted.png") == "Receipt redacted")
     }
 
-    // Recordings being compressed head the list, newest first, after the newest one if it failed.
-    @Test func compressingRecordingsComeFirst() {
+    // Videos being saved head the list, newest first, after any that failed, until those are dismissed.
+    @Test func videosBeingSavedComeFirst() {
         func export(_ name: String) -> Export {
             Export(output: folder.file(name), items: [], size: .p1080, quality: .standard, texts: [], joins: false, session: 0,
                    isSingle: true)
@@ -167,9 +170,11 @@ import Testing
         let older = export("older.mp4"), newer = export("newer.mp4"), failed = export("failed.mp4")
         failed.status = .failed("No room")
         model.exports = [failed, older, newer]
-        #expect(model.libraryExports.map(\.name) == ["newer.mp4", "older.mp4"])
-        model.singleExport = failed
+        model.state = .failed("No room")
         #expect(model.libraryExports.map(\.name) == ["failed.mp4", "newer.mp4", "older.mp4"])
+        model.dismiss(failed)
+        #expect(model.libraryExports.map(\.name) == ["newer.mp4", "older.mp4"])
+        #expect(model.state == .idle)
         model.exports = []
     }
 

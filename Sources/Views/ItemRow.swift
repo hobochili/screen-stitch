@@ -23,6 +23,8 @@ struct ItemBadge {
 struct ItemRow<Picture: View, Details: View, Input: View>: View {
     // A clip's place in the video. An empty one keeps the column, for a title card.
     var number: String?
+    // Buttons under the details, outside the input so they can be clicked.
+    var actions: AnyView?
     let buttons: [RowButton]
     @ViewBuilder let picture: Picture
     @ViewBuilder let details: Details
@@ -36,13 +38,25 @@ struct ItemRow<Picture: View, Details: View, Input: View>: View {
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 18, alignment: .trailing)
             }
-            HStack(spacing: 12) {
+            if let actions {
                 picture
-                details
-                Spacer(minLength: 0)
+                    .overlay(input)
+                VStack(alignment: .leading, spacing: 6) {
+                    details
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .overlay(input)
+                    actions
+                }
+            } else {
+                HStack(spacing: 12) {
+                    picture
+                    details
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+                .overlay(input)
             }
-            .contentShape(Rectangle())
-            .overlay(input)
             VStack(spacing: 1) {
                 ForEach(buttons) { button in
                     Button(action: button.action) {
@@ -63,30 +77,37 @@ struct ItemRow<Picture: View, Details: View, Input: View>: View {
 
 extension ItemRow where Details == ItemText {
     init(number: String? = nil, title: String, detail: String? = nil, badge: ItemBadge? = nil, progress: Double? = nil,
-         buttons: [RowButton], @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
+         isSaved: Bool = false, actions: AnyView? = nil, buttons: [RowButton], @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
         self.number = number
+        self.actions = actions
         self.buttons = buttons
         self.picture = picture()
-        details = ItemText(title: title, detail: detail, badge: badge, progress: progress)
+        details = ItemText(title: title, detail: detail, badge: badge, progress: progress, isSaved: isSaved)
         self.input = input()
     }
 }
 
 // A row's name, the line about it, and what it redacts or why it failed.
 struct ItemText: View {
-    let title: String
+    // Nil while a field to rename the file takes its place.
+    let title: String?
     var detail: String?
     var badge: ItemBadge?
     var progress: Double?
+    // Marks the video saved last.
+    var isSaved = false
 
     // The names Screen Stitch gives say only when, which the details say better, so they read as what the file is.
     static func title(of file: URL) -> String {
         let name = file.deletingPathExtension().lastPathComponent
         guard (try? givenName.wholeMatch(in: name)) != nil else { return name }
-        return name.hasPrefix("Screenshot") ? "Screenshot" : "Recording"
+        return givenTitles.first { name.hasPrefix($0.start) }?.title ?? name
     }
 
-    private static let givenName = try! Regex(#"(Screen Stitch|Screenshot) \d{4}-\d{2}-\d{2} at \d{1,2}\.\d{2}\.\d{2} [AP]M( \d+)?"#)
+    private static let givenTitles = [("Screen Stitch", "Recording"), ("Screenshot", "Screenshot"), ("Stitched", "Stitched Video"),
+                                      ("Compressed", "Compressed Video")].map { (start: $0.0, title: $0.1) }
+
+    private static let givenName = try! Regex(#"(Screen Stitch|Screenshot|Stitched|Compressed) \d{4}-\d{2}-\d{2} at \d{1,2}\.\d{2}\.\d{2} [AP]M( \d+)?"#)
 
     // "9:30 AM" today, and "Yesterday at 4:52 PM" or "Dec 3, 2026 at 4:52 PM" before.
     static func when(_ date: Date) -> String {
@@ -103,10 +124,12 @@ struct ItemText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: title)
-                .fontWeight(.medium)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if let title {
+                Text(verbatim: title)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             if progress != nil || detail != nil {
                 HStack(spacing: 8) {
                     if let progress {
@@ -123,24 +146,41 @@ struct ItemText: View {
                     }
                 }
             }
-            if let badge {
-                Label {
-                    Text(verbatim: badge.text)
-                        .lineLimit(2)
-                } icon: {
-                    switch badge.kind {
-                    case .redacts:
-                        Image(systemName: "text.redaction")
-                    case .warns:
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    case .busy:
-                        ProgressView()
-                            .controlSize(.mini)
+            if isSaved || badge != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if isSaved {
+                        Label {
+                            Text("Saved")
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        }
+                        .fixedSize()
+                    }
+                    if let badge {
+                        label(badge)
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func label(_ badge: ItemBadge) -> some View {
+        Label {
+            Text(verbatim: badge.text)
+                .lineLimit(2)
+        } icon: {
+            switch badge.kind {
+            case .redacts:
+                Image(systemName: "text.redaction")
+            case .warns:
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            case .busy:
+                ProgressView()
+                    .controlSize(.mini)
             }
         }
     }

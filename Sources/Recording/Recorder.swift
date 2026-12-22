@@ -10,7 +10,7 @@ final class Recorder: NSObject, SCContentSharingPickerObserver, SCStreamDelegate
         case failed(String)
     }
 
-    private static let fileDate: DateFormatter = {
+    static let fileDate: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd 'at' h.mm.ss a"

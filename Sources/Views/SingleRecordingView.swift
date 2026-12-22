@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Everything made, newest first, in Today and Earlier: recordings being compressed, then videos and screenshots, a row
+// Everything made, newest first, in Today and Earlier: videos being saved, then videos and screenshots, a row
 // each.
 struct SingleRecordingView: View {
     @Environment(StitchModel.self) private var model
@@ -119,27 +119,36 @@ struct LibraryList: View {
         @Bindable var model = model
         let today = files.filter { Calendar.current.isDateInToday($0.date) }
         let earlier = files.filter { !Calendar.current.isDateInToday($0.date) }
-        List(selection: $model.librarySelection) {
-            if !exports.isEmpty || !today.isEmpty {
-                Section("Today") {
-                    ForEach(exports) { export in
-                        ExportItemRow(export: export)
-                            .selectionDisabled()
+        ScrollViewReader { proxy in
+            List(selection: $model.librarySelection) {
+                if !exports.isEmpty || !today.isEmpty {
+                    Section("Today") {
+                        ForEach(exports) { export in
+                            ExportItemRow(export: export)
+                                .selectionDisabled()
+                        }
+                        ForEach(today) { LibraryFileRow(file: $0) }
                     }
-                    ForEach(today) { LibraryFileRow(file: $0) }
+                }
+                if !earlier.isEmpty {
+                    Section("Earlier") {
+                        ForEach(earlier) { LibraryFileRow(file: $0) }
+                    }
                 }
             }
-            if !earlier.isEmpty {
-                Section("Earlier") {
-                    ForEach(earlier) { LibraryFileRow(file: $0) }
-                }
+            .listStyle(.inset)
+            .contextMenu(forSelectionType: URL.self) { picked in
+                LibraryMenu(files: files.map(\.url).filter { picked.contains($0) })
+            } primaryAction: { picked in
+                files.map(\.url).filter { picked.contains($0) }.forEach { NSWorkspace.shared.open($0) }
             }
-        }
-        .listStyle(.inset)
-        .contextMenu(forSelectionType: URL.self) { picked in
-            LibraryMenu(files: files.map(\.url).filter { picked.contains($0) })
-        } primaryAction: { picked in
-            files.map(\.url).filter { picked.contains($0) }.forEach { NSWorkspace.shared.open($0) }
+            // On the next turn, once the list has the new row.
+            .onChange(of: exports.first?.id) { _, id in
+                if let id { DispatchQueue.main.async { proxy.scrollTo(id) } }
+            }
+            .onChange(of: model.savedHighlight, initial: true) { _, highlight in
+                if highlight != nil, let file = model.justSaved?.file { DispatchQueue.main.async { proxy.scrollTo(file) } }
+            }
         }
     }
 }
@@ -163,6 +172,9 @@ struct LibraryMenu: View {
                 Button("Check Redactions…") { model.checkHiddenText(in: file) }
             }
             Divider()
+            if files.count == 1, let file = files.first {
+                Button("Rename…") { model.startRenaming(file) }
+            }
             if files.allSatisfy(model.canRemoveFromLibrary) {
                 Button("Remove from List") { model.removeReady(files) }
             }
@@ -173,26 +185,72 @@ struct LibraryMenu: View {
 
 struct LibraryFileRow: View {
     @Environment(StitchModel.self) private var model
+    @Environment(\.controlActiveState) private var activity
+    @Environment(\.colorScheme) private var colorScheme
     let file: RecentVideo
 
     var body: some View {
         let url = file.url
-        ItemRow(title: ItemText.title(of: url), detail: detail, badge: badge, buttons: [
+        let isSaved = model.justSaved?.file == url
+        let highlight = isSaved ? model.savedHighlight : nil
+        row(isSaved: isSaved)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.accentColor.opacity(highlight == nil ? 0 : colorScheme == .dark ? 0.25 : 0.13))
+                    .padding(.horizontal, -8)
+            )
+            .task(id: activity == .inactive || model.hasOpenSheet ? nil : highlight) {
+                await fade(highlight)
+            }
+    }
+
+    // The highlight fades once it's been in view for a few seconds, not while a sheet or another app is in front.
+    private func fade(_ highlight: UUID?) async {
+        guard let highlight, activity != .inactive, !model.hasOpenSheet else { return }
+        try? await Task.sleep(for: .seconds(4))
+        guard !Task.isCancelled, model.savedHighlight == highlight else { return }
+        withAnimation(.easeOut(duration: 1)) { model.savedHighlight = nil }
+    }
+
+    @ViewBuilder private func row(isSaved: Bool) -> some View {
+        let url = file.url
+        let buttons = [
             RowButton(symbol: "eye", label: "Quick Look") { model.previewLibrary(url) },
             RowButton(symbol: "doc.on.doc", label: "Copy") { model.copyReady(model.libraryTargets(url)) },
             RowButton(symbol: "trash", label: "Move to Trash") { model.trashSaved(model.libraryTargets(url)) },
-        ]) {
-            ItemPicture(image: model.videoThumbnails[url], duration: file.isScreenshot ? nil : file.duration)
-        } input: {
-            LibraryFileInput(file: url, model: model)
+        ]
+        if model.renaming?.file == url {
+            ItemRow(buttons: buttons) {
+                picture
+            } details: {
+                VStack(alignment: .leading, spacing: 3) {
+                    RenameField()
+                        .frame(maxWidth: 320)
+                    ItemText(title: nil, detail: detail, badge: badge, isSaved: isSaved)
+                }
+            } input: {
+                EmptyView()
+            }
+        } else {
+            ItemRow(title: ItemText.title(of: url), detail: detail, badge: badge, isSaved: isSaved,
+                    actions: isSaved ? AnyView(SavedActions(file: url)) : nil, buttons: buttons) {
+                picture
+            } input: {
+                LibraryFileInput(file: url, model: model)
+            }
         }
+    }
+
+    private var picture: some View {
+        ItemPicture(image: model.videoThumbnails[file.url], duration: file.isScreenshot ? nil : file.duration)
     }
 
     // "9:30 AM · 2880×1800 · 388 KB" for a screenshot today, "Yesterday at 4:52 PM · 2.9 MB" for an earlier video, whose
     // length is on its picture.
     private var detail: String {
         let size = file.isScreenshot ? file.pixels.map { "\(Int($0.width))×\(Int($0.height))" } : nil
-        return ([ItemText.when(file.date), size, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        let count = model.justSaved.flatMap { $0.file == file.url && $0.clipCount > 1 ? "\($0.clipCount) clips" : nil }
+        return ([ItemText.when(file.date), size, count, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
 
     private var badge: ItemBadge? {
@@ -201,38 +259,129 @@ struct LibraryFileRow: View {
         if !missing.isEmpty {
             return ItemBadge(text: StitchModel.notFoundLine(missing.map { "“\($0)”" }), kind: .warns)
         }
-        return ItemBadge(text: StitchModel.redactsLine(texts: record.texts.map { "“\($0)”" }, boxes: record.drawnPlaces.count))
+        return ItemBadge(text: StitchModel.redactsLine(record))
     }
 }
 
-// A recording waiting or being compressed, or why it couldn't be.
+// The next steps for the video just saved. Checking what's covered is prominent until it's been done.
+struct SavedActions: View {
+    @Environment(StitchModel.self) private var model
+    let file: URL
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if model.hiddenRecord(for: file)?.isEmpty == false {
+                CheckRedactionsButton(video: file)
+            }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        }
+        .controlSize(.small)
+        .fixedSize()
+    }
+}
+
+struct CheckRedactionsButton: View {
+    @Environment(StitchModel.self) private var model
+    let video: URL
+
+    var body: some View {
+        let button = Button("Check Redactions…") { model.checkHiddenText(in: video) }
+        if model.checkedVideos.contains(video.standardizedFileURL) {
+            button
+        } else {
+            button.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+// Return or a click elsewhere renames the file, and Esc leaves it as it was. It's AppKit's, since SwiftUI can't put the
+// keyboard in a field inside a list.
+struct RenameField: NSViewRepresentable {
+    @Environment(StitchModel.self) private var model
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(string: model.renaming?.name ?? "")
+        field.bezelStyle = .roundedBezel
+        field.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel("Name")
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(model: model)
+    }
+
+    final class Field: NSTextField {
+        // On the next turn, once the menu that opened it has given the keyboard back to the list.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.selectText(nil) }
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
+        private let model: StitchModel
+
+        init(model: StitchModel) {
+            self.model = model
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            model.renaming?.name = (notification.object as? NSTextField)?.stringValue ?? ""
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline): model.finishRenaming()
+            case #selector(NSResponder.cancelOperation): model.renaming = nil
+            default: return false
+            }
+            // A taken name keeps the field open. Otherwise the list gets the keyboard back.
+            if model.renaming == nil,
+               let list = sequence(first: control as NSView, next: \.superview).first(where: { $0 is NSTableView }) {
+                control.window?.makeFirstResponder(list)
+            }
+            return true
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            model.finishRenaming()
+        }
+    }
+}
+
+// A video waiting or being saved, or why it couldn't be.
 struct ExportItemRow: View {
     @Environment(StitchModel.self) private var model
     let export: Export
 
     var body: some View {
-        let recording = export.clips.first?.url
         let failed = if case .failed = export.status { true } else { false }
-        ItemRow(title: "Recording", detail: failed ? nil : export.statusText,
+        ItemRow(title: ItemText.title(of: export.output), detail: failed ? nil : export.statusText,
                 badge: failed ? ItemBadge(text: export.statusText, kind: .warns) : nil,
-                progress: export.status == .running ? export.progress : nil, buttons: buttons(failed: failed, recording: recording)) {
-            ItemPicture(image: recording.flatMap { model.videoThumbnails[$0] }, duration: export.duration, dims: !failed)
+                progress: export.status == .running ? export.progress : nil, buttons: buttons(failed: failed)) {
+            ItemPicture(image: export.picture, duration: export.duration, dims: !failed)
         } input: {
             EmptyView()
         }
     }
 
-    private func buttons(failed: Bool, recording: URL?) -> [RowButton] {
+    private func buttons(failed: Bool) -> [RowButton] {
         guard failed else {
             return [RowButton(symbol: "xmark.circle", label: "Cancel") { model.cancel(export) }]
         }
         var buttons: [RowButton] = []
-        if let recording, FileManager.default.fileExists(atPath: recording.path) {
+        if export.isSingle, let recording = export.clips.first?.url, FileManager.default.fileExists(atPath: recording.path) {
             buttons.append(RowButton(symbol: "folder", label: "Show Recording in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([recording])
             })
         }
-        buttons.append(RowButton(symbol: "xmark.circle", label: "Dismiss") { model.singleExport = nil })
+        buttons.append(RowButton(symbol: "xmark.circle", label: "Dismiss") { model.dismiss(export) })
         return buttons
     }
 }

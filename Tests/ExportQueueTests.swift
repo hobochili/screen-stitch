@@ -85,15 +85,15 @@ struct ExportQueueTests {
 
     @Test func theButtonSaysItAddsAnotherWhileAVideoSaves() async throws {
         let model = try model(["1.mov"])
-        #expect(model.combineTitle == "Compress…")
+        #expect(model.combineTitle == "Compress")
         model.encode(to: folder.file("out.mp4"))
-        #expect(model.combineTitle == "Save Another…")
-        #expect(model.joinTitle == "Save Another Without Compressing…")
+        #expect(model.combineTitle == "Save Another")
+        #expect(model.joinTitle == "Save Another Without Compressing")
         try await waitForExports(model)
-        #expect(model.combineTitle == "Compress…")
+        #expect(model.combineTitle == "Compress")
         model.items.append(try clip("2.mov"))
-        #expect(model.combineTitle == "Combine & Compress…")
-        #expect(model.joinTitle == "Combine Without Compressing…")
+        #expect(model.combineTitle == "Combine & Compress")
+        #expect(model.joinTitle == "Combine Without Compressing")
     }
 
     // The bar's percentage counts the search as the first part of the save, so the redaction status and list don't add

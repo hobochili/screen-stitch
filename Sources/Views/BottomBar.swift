@@ -231,11 +231,11 @@ struct CombineButton: View {
         let help = model.isExporting ? "Save the list as it is now as another video. It starts once the videos ahead of it are saved." : ""
         if model.canCombineWithoutCompressing {
             Menu {
-                Button(model.joinTitle) { model.chooseOutputAndEncode(compressing: false) }
+                Button(model.joinTitle) { model.combine(compressing: false) }
             } label: {
                 Text(verbatim: model.combineTitle)
             } primaryAction: {
-                model.chooseOutputAndEncode()
+                model.combine()
             }
             .menuStyle(.button)
             .buttonStyle(.borderedProminent)
@@ -244,7 +244,7 @@ struct CombineButton: View {
             .disabled(model.isProbing)
             .help(help)
         } else {
-            Button(model.combineTitle) { model.chooseOutputAndEncode() }
+            Button(model.combineTitle) { model.combine() }
                 .keyboardShortcut(.defaultAction)
                 .fixedSize()
                 .disabled(model.clips.isEmpty || model.isProbing)
@@ -253,8 +253,8 @@ struct CombineButton: View {
     }
 }
 
-// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Its file is at the
-// top of the list Back goes to, and dragging its line here takes it too.
+// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Show goes to it in
+// the list, and dragging its line here takes the file too.
 struct SavedVideoLine: View {
     @Environment(StitchModel.self) private var model
 
@@ -276,13 +276,16 @@ struct SavedVideoLine: View {
                     let missing = model.missingTexts(for: video)
                     Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(missing.isEmpty ? .green : .orange)
-                    let detail = missing.isEmpty ? "\(formatBytes(outputBytes))\(Self.savings(outputBytes, inputBytes))"
-                        : StitchModel.notFoundLine(missing)
-                    // Short of room, the name goes, then the rest is cut short, so it never pushes Combine out of the window.
+                    let size = formatBytes(outputBytes)
+                    let detail = missing.isEmpty ? size + Self.savings(outputBytes, inputBytes) : StitchModel.notFoundLine(missing)
+                    // Short of room, the name goes, then what was saved, then the rest is cut short, so it never pushes
+                    // Combine out of the window.
                     ViewThatFits(in: .horizontal) {
-                        Text(verbatim: "Saved \(video.lastPathComponent) · \(detail)")
+                        Text(verbatim: "Saved \(ItemText.title(of: video)) · \(detail)")
                             .fixedSize()
                         Text(verbatim: "Saved · \(detail)")
+                            .fixedSize()
+                        Text(verbatim: "Saved · \(missing.isEmpty ? size : detail)")
                             .lineLimit(1)
                     }
                     .onDrag { NSItemProvider(contentsOf: video) ?? NSItemProvider() }
@@ -290,17 +293,17 @@ struct SavedVideoLine: View {
                     .help([abbreviatedPath(video), model.hiddenSummary(for: video), model.missingNote(for: video)]
                         .compactMap { $0 }.joined(separator: "\n"))
                 }
-                if redacts {
-                    // Prominent until it's been done, as the next step.
-                    if model.checkedVideos.contains(video.standardizedFileURL) {
-                        Button("Check Redactions…") { model.checkHiddenText(in: video) }
-                            .fixedSize()
-                    } else {
-                        Button("Check Redactions…") { model.checkHiddenText(in: video) }
-                            .buttonStyle(.borderedProminent)
-                            .fixedSize()
+                Group {
+                    if redacts {
+                        CheckRedactionsButton(video: video)
+                    }
+                    if model.justSaved?.file == video.standardizedFileURL {
+                        Button("Show") { model.showSaved() }
+                            .help("Show the video in the list")
+                            .disabled(!model.canShowSaved)
                     }
                 }
+                .fixedSize()
             }
         }
     }
@@ -313,7 +316,47 @@ struct SavedVideoLine: View {
     }
 }
 
+// Over an open sheet, which hides the list, when a video finishes saving.
+struct SavedNotice: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        if model.showsSavedNotice, let saved = model.justSaved {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Text(verbatim: "Saved \(ItemText.title(of: saved.file)) · \(formatBytes(saved.bytes))")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Group {
+                    Button("Show") { model.showSaved() }
+                        .help(model.following.isEmpty ? "Close this and show the video in the list" : "Wait for the box to be followed through the clip")
+                        .disabled(!model.canShowSaved)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved.file]) }
+                }
+                .fixedSize()
+            }
+            .font(.callout)
+            .controlSize(.small)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.separator))
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 64)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
 extension View {
+    func savedNotice(_ model: StitchModel) -> some View {
+        overlay(alignment: .bottom) { SavedNotice() }
+            .animation(.snappy, value: model.showsSavedNotice)
+            .environment(model)
+    }
+
     // A link-style button in the link color. SwiftUI's link style alone comes out grey.
     func linkButton() -> some View {
         buttonStyle(.link).foregroundStyle(Color(nsColor: .linkColor))

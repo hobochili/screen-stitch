@@ -276,6 +276,12 @@ final class StitchModel {
         didSet { scheduleSave() }
     }
     var checkedVideos: Set<URL> = []
+    var justSaved: JustSaved?
+    // Set while the list highlights the video just saved, and new each time it should be scrolled to.
+    var savedHighlight: UUID?
+    // Over an open sheet, for a few seconds after a video is saved.
+    var showsSavedNotice = false
+    var renaming: Renaming?
     var showsHideTextList = false
     var hiddenTextDraft = ""
     var hiddenTextReview: HiddenTextReview?
@@ -497,7 +503,7 @@ final class StitchModel {
             ready: readyFiles,
             drawnBoxes: Dictionary(uniqueKeysWithValues: drawnBoxes.filter { url, boxes in !boxes.isEmpty && clips.contains { $0.url == url } }
                 .map { ($0.key.path, $0.value) }),
-            hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { sessionOutputs.contains($0.key) }.map { ($0.key.path, $0.value) })
+            hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { readyFiles.contains($0.key) || sessionOutputs.contains($0.key) }.map { ($0.key.path, $0.value) })
         )
         try? saved.save(to: sessionFile)
     }
@@ -1217,8 +1223,8 @@ final class StitchModel {
         readyFiles = []
         stopFollowing()
         drawnBoxes = [:]
-        hiddenRecords = [:]
-        checkedVideos = []
+        // The list still shows the videos that were saved, so what they redact can still be checked.
+        hiddenRecords = hiddenRecords.filter { SafeFile.exists($0.key) }
     }
 
     enum ClearAction {
@@ -1378,48 +1384,24 @@ final class StitchModel {
     // The Combine button's titles. While a video saves, the button stays clickable and adds another to the queue, so it
     // says so.
     var combineTitle: String {
-        isExporting ? "Save Another…" : clips.count == 1 ? "Compress…" : "Combine & Compress…"
+        isExporting ? "Save Another" : clips.count == 1 ? "Compress" : "Combine & Compress"
     }
 
     var joinTitle: String {
-        isExporting ? "Save Another Without Compressing…" : "Combine Without Compressing…"
+        isExporting ? "Save Another Without Compressing" : "Combine Without Compressing"
     }
 
-    func chooseOutputAndEncode(compressing: Bool = true) {
-        guard let first = clips.first else { return }
+    // Adds an export of the session as it is now to the queue, unless it can't start. The session can change straight away.
+    @discardableResult
+    func encode(to output: URL, compressing: Bool = true) -> Bool {
+        guard tools != nil, let first = clips.first else { return false }
         if let missingClipsProblem {
             state = .failed(missingClipsProblem)
-            return
-        }
-        let single = clips.count == 1
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.mpeg4Movie]
-        panel.canCreateDirectories = true
-        panel.directoryURL = first.url.deletingLastPathComponent()
-        panel.nameFieldStringValue = first.url.deletingPathExtension().lastPathComponent + (single ? " compressed.mp4" : " combined.mp4")
-        panel.message = single ? "Choose where to save the compressed video" : "Choose where to save the combined video"
-        present(panel) { [weak self] response in
-            guard let self, response == .OK, let output = panel.url?.standardizedFileURL else { return }
-            guard !clips.contains(where: { $0.url == output }) else {
-                state = .failed(single
-                    ? "That file is the clip being compressed. Choose a different name or folder."
-                    : "That file is one of the clips being combined. Choose a different name or folder.")
-                return
-            }
-            encode(to: output, compressing: compressing)
-        }
-    }
-
-    // Adds an export of the session as it is now to the queue. The session can change straight away.
-    func encode(to output: URL, compressing: Bool = true) {
-        guard tools != nil, !clips.isEmpty else { return }
-        if let missingClipsProblem {
-            state = .failed(missingClipsProblem)
-            return
+            return false
         }
         guard !exports.contains(where: { $0.isActive && $0.output == output }) else {
             state = .failed("“\(output.lastPathComponent)” is already being saved. Choose a different name, or wait until it's done.")
-            return
+            return false
         }
         // A clip replaced since it was searched is searched again, and one whose search failed gets another try.
         for clip in clips {
@@ -1434,12 +1416,14 @@ final class StitchModel {
         let export = Export(output: output, items: items, size: outputSize, quality: quality, texts: texts,
                             joins: !compressing && canCombineWithoutCompressing, session: sessionNumber, boxes: boxes,
                             opensOnDog: opensOnDog)
+        export.picture = thumbnails[first.id]
         exports.append(export)
         state = .idle
         let clipCount = export.clips.count == 1 ? "1 clip" : "\(export.clips.count) clips"
         log("Queued “\(export.name)”: \(clipCount), \(formatDuration(export.duration))"
             + (texts.isEmpty ? "" : ", redacting \(texts.count == 1 ? "1 text" : "\(texts.count) texts")"))
         startNextExport()
+        return true
     }
 
     // One at a time, so each export has the whole Mac.
@@ -1448,8 +1432,6 @@ final class StitchModel {
         next.status = .running
         next.startedAt = Date()
         next.activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Saving a video")
-        // Standardizing only strips /private from paths that exist, so do it on the folder.
-        seenFiles.insert(next.output.deletingLastPathComponent().standardizedFileURL.appendingPathComponent(next.output.lastPathComponent))
         log("Started “\(next.name)”")
         if !next.texts.isEmpty || !next.boxes.isEmpty, !next.joins {
             redact(next)
@@ -1521,7 +1503,8 @@ final class StitchModel {
                 var done = 0.0
                 for clip in covering {
                     redacting = clip.name
-                    setStage(export, "Redacting “\(clip.name)”")
+                    let number = (clips.firstIndex(of: clip) ?? 0) + 1
+                    setStage(export, clips.count == 1 ? "Redacting the clip" : "Redacting clip \(number) of \(clips.count)")
                     let copy = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-covered-\(UUID().uuidString).mov")
                     export.coverCopies.append(copy)
                     let before = done
@@ -1564,10 +1547,11 @@ final class StitchModel {
         guard let tools else { return }
         let temporary = FileManager.default.temporaryDirectory
         let clips = export.clips
+        let unfinished = Self.unfinishedFile(for: export.output)
         var job: EncodeJob
         do {
             if export.joins {
-                job = EncodeJob(clips: clips, size: export.size, quality: export.quality, output: export.output)
+                job = EncodeJob(clips: clips, size: export.size, quality: export.quality, output: unfinished)
                 let list = temporary.appendingPathComponent("screen-stitch-\(UUID().uuidString).txt")
                 try job.concatList.write(to: list, atomically: true, encoding: .utf8)
                 job.mode = .join(list: list)
@@ -1591,7 +1575,7 @@ final class StitchModel {
                         return .card(card, image: image)
                     }
                 }
-                job = EncodeJob(segments: segments, size: export.size, quality: export.quality, output: export.output)
+                job = EncodeJob(segments: segments, size: export.size, quality: export.quality, output: unfinished)
                 job.temporaryFiles = images + copies
             }
         } catch {
@@ -1650,19 +1634,32 @@ final class StitchModel {
             export.coverCopies.forEach { try? FileManager.default.removeItem(at: $0) }
             if let run = export.run, let job = export.job {
                 run.forceStopAndWait()
-                removePartialOutput(of: export, job)
+                removePartialOutput(of: job)
             }
         }
     }
 
-    // A failed or cancelled run leaves a partial file, unless FFmpeg stopped before writing; then any file of that name
-    // is one the user chose to replace, and it's kept.
-    private func removePartialOutput(of export: Export, _ job: EncodeJob) {
-        job.temporaryFiles.forEach { try? FileManager.default.removeItem(at: $0) }
-        let modified = try? job.output.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        if let modified, modified >= (export.startedAt ?? .distantPast).addingTimeInterval(-1) {
-            try? FileManager.default.removeItem(at: job.output)
+    private func removePartialOutput(of job: EncodeJob) {
+        (job.temporaryFiles + [job.output]).forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+
+    // The whole video gets its name only now. If another file has taken it meanwhile, the video is numbered instead.
+    private func putInPlace(_ unfinished: URL, for export: Export) throws {
+        let folder = export.output.deletingLastPathComponent(), name = export.output.deletingPathExtension().lastPathComponent
+        for _ in 0..<100 {
+            ignoreWhileWatching(export.output)
+            do {
+                return try SafeFile.move(unfinished, to: export.output)
+            } catch CocoaError.fileWriteFileExists {
+                export.output = freeOutput(named: name, in: folder)
+            }
         }
+        throw CocoaError(.fileWriteFileExists)
+    }
+
+    // Standardizing only strips /private from paths that exist, so it's done on the folder.
+    func ignoreWhileWatching(_ file: URL) {
+        seenFiles.insert(file.deletingLastPathComponent().standardizedFileURL.appendingPathComponent(file.lastPathComponent))
     }
 
     private func finish(_ export: Export, status: Int32, errors: String) {
@@ -1671,28 +1668,35 @@ final class StitchModel {
         export.job = nil
         job.temporaryFiles.forEach { try? FileManager.default.removeItem(at: $0) }
         if export.cancelled {
-            removePartialOutput(of: export, job)
+            removePartialOutput(of: job)
             end(export, .cancelled)
         } else if status == 0 {
-            let bytes = Int64((try? job.output.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            do {
+                try putInPlace(job.output, for: export)
+            } catch {
+                removePartialOutput(of: job)
+                end(export, .failed("Couldn't save “\(export.name)”: \(error.localizedDescription)"))
+                return
+            }
+            let output = export.output.standardizedFileURL
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.int64Value ?? 0
             export.progress = 1
+            hiddenRecords[output] = export.record
+            checkedVideos.remove(output)
             if export.isSingle {
                 finishSingle(export)
             } else if export.session == sessionNumber {
                 // An export from a session that has since been cleared isn't added to the new one.
-                let output = job.output.standardizedFileURL
-                // Saving over an earlier video makes it the newest again.
                 sessionOutputs.removeAll { $0 == output }
                 sessionOutputs.append(output)
                 addReady(output)
-                hiddenRecords[output] = export.record
-                checkedVideos.remove(output)
-                state = .done(output: job.output, outputBytes: bytes, inputBytes: export.clips.reduce(0) { $0 + $1.fileSize })
+                state = .done(output: output, outputBytes: bytes, inputBytes: export.clips.reduce(0) { $0 + $1.fileSize })
             }
             NSApp?.requestUserAttention(.informationalRequest)
             end(export, .done(outputBytes: bytes))
+            announce(export, bytes: bytes)
         } else {
-            removePartialOutput(of: export, job)
+            removePartialOutput(of: job)
             let action = job.clips.count == 1 ? "compress the clip" : "combine the clips"
             end(export, .failed(errors.isEmpty
                 ? "Couldn't \(action) (FFmpeg exited with status \(status))."

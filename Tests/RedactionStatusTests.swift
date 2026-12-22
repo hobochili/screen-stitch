@@ -37,6 +37,8 @@ import Testing
         #expect(StitchModel.redactsLine(texts: ["“9611” in 3 places"], boxes: 0) == "Redacts “9611” in 3 places")
         #expect(StitchModel.redactsLine(texts: ["“9611”", "“9820”"], boxes: 1) == "Redacts “9611” and “9820” · 1 box drawn")
         #expect(StitchModel.redactsLine(texts: [], boxes: 2) == "2 boxes drawn")
+        let place = HiddenPlace(start: 0, end: 1, text: "9611", clip: 1, at: 0, box: .zero)
+        #expect(StitchModel.redactsLine(HiddenRecord(texts: ["9611"], places: [place, place])) == "Redacts “9611” in 2 places")
     }
 
     @Test func turningRedactionOffClearsTheStatus() {

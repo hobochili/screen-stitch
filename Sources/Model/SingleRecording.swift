@@ -4,7 +4,7 @@ import Quartz
 
 // A saved video or screenshot in the list.
 struct RecentVideo: Identifiable, Equatable {
-    let url: URL
+    var url: URL
     let date: Date
     let bytes: Int64
     var duration: Double?
@@ -27,11 +27,10 @@ extension StitchModel {
         return (ready + recentVideos).filter { seen.insert($0.url).inserted }.sorted { $0.date > $1.date }
     }
 
-    // Recordings waiting or being compressed, newest first, after the newest one if it failed.
+    // Videos waiting or being saved, newest first, after any that failed and haven't been dismissed.
     var libraryExports: [Export] {
-        let active = exports.filter { $0.isSingle && $0.isActive }.reversed()
-        guard let failed = singleExport, case .failed = failed.status else { return Array(active) }
-        return [failed] + active
+        let failed = exports.filter { if case .failed = $0.status { !$0.isDismissed } else { false } }
+        return failed.reversed() + exports.filter(\.isActive).reversed()
     }
 
     // What a button or the menu on a file acts on: every selected file in list order if it's one of them, or else just it.
@@ -107,24 +106,13 @@ extension StitchModel {
             warning = nil
             log("Queued “\(export.name)”: \(formatDuration(clip.duration))"
                 + (texts.isEmpty ? "" : ", redacting \(texts.count == 1 ? "1 text" : "\(texts.count) texts")"))
-            videoThumbnails[url] = await Self.thumbnail(of: url, duration: clip.duration)
+            export.picture = await Self.thumbnail(of: url, duration: clip.duration)
             startNextExport()
         }
     }
 
-    // The recording's name with .mp4, numbered if that's taken by a file or a video still being saved.
     func singleOutput(for recording: URL) -> URL {
-        let folder = recording.deletingLastPathComponent()
-        let name = recording.deletingPathExtension().lastPathComponent
-        let taken = Set(exports.filter(\.isActive).map(\.output.standardizedFileURL))
-        var number = 1
-        while true {
-            let output = folder.appendingPathComponent(number == 1 ? "\(name).mp4" : "\(name) \(number).mp4").standardizedFileURL
-            if !taken.contains(output), !FileManager.default.fileExists(atPath: output.path) {
-                return output
-            }
-            number += 1
-        }
+        freeOutput(named: recording.deletingPathExtension().lastPathComponent, in: recording.deletingLastPathComponent())
     }
 
     // Only a saved export deletes its recording. A failed or cancelled one leaves it, so the take isn't lost.
@@ -140,18 +128,6 @@ extension StitchModel {
         if export.session == sessionNumber {
             addReady(export.output)
         }
-        NSApp?.requestUserAttention(.informationalRequest)
-        Task {
-            videoThumbnails[export.output] = await Self.thumbnail(of: export.output, duration: export.duration)
-            refreshRecentVideos()
-        }
-    }
-
-    func checkHiddenText(in export: Export) {
-        guard let record = export.record else { return }
-        let review = HiddenTextReview(video: export.output, record: record)
-        hiddenTextReview = review
-        review.step(1)
     }
 
     // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved.

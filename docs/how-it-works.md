@@ -14,7 +14,7 @@ moves only the clips, and title cards stay where they are.
 
 ## Resolution and quality
 
-These apply to **Combine & Compress…** and **Compress…**, not to **Combine Without Compressing…**.
+These apply to **Combine & Compress** and **Compress**, not to **Combine Without Compressing**.
 
 The video frame is as wide as the widest clip and as tall as the tallest. Clips aren't enlarged, so text stays the same
 size from clip to clip. A smaller clip, or one with a different shape (for example, a window you made narrower between
@@ -41,7 +41,7 @@ bigger file.
 
 ## Output
 
-**Combine & Compress…** and **Compress…** write an MP4 with these properties:
+**Combine & Compress** and **Compress** write an MP4 with these properties:
 
 - H.264 video and AAC audio (128 kbps, 48 kHz stereo).
 - `+faststart`, so the video can start playing before it's fully downloaded.
@@ -78,24 +78,29 @@ into the decoded frames before they're re-encoded, so no original pixels remain 
 the saved video. The sound is copied as it is. FFmpeg then compresses those copies like any other clip, and Screen
 Stitch deletes them afterwards. The original clips are never modified.
 
-**Combine Without Compressing…** copies each clip's video and audio as they are (H.264 or HEVC, with AAC) into an MP4,
+**Combine Without Compressing** copies each clip's video and audio as they are (H.264 or HEVC, with AAC) into an MP4,
 so none of this applies to it. With text to redact, it's offered only once the search shows the text isn't in any clip,
 since the boxes have to be drawn into the video.
 
 ## Export queue
 
-**Combine & Compress…**, **Compress…** and **Combine Without Compressing…** each add an export to a queue. An export
+**Combine & Compress**, **Compress** and **Combine Without Compressing** each add an export to a queue. An export
 holds a snapshot of the list: the clips and title cards in order, the size and quality, and the checked text to redact.
 Later changes to the list don't affect it. Exports run one at a time, oldest first, so each has the whole Mac. An export
 that needs text searched also waits for that search, and searches for waiting exports run before the session's own.
-While an export is waiting or running, the button says **Save Another…**, and the arrow offers **Save Another Without
-Compressing…**.
+While an export is waiting or running, the button says **Save Another**, and the arrow offers **Save Another Without
+Compressing**.
 
 Each clip has one search, shared by the session and every export, so a clip isn't read twice for the same text. Text
 added while a clip is being searched is looked for in a second read of the clip, once the first is done.
 
 Clips a running or waiting export reads from can't be moved to the Trash, and **Clear Session** leaves them alone. A
 finished export is added to the session's saved videos only if the session hasn't been cleared since it started.
+
+A video is written to a hidden file in the folder it's going to (`.screen-stitch-saving-….mp4`), and gets its name in one
+step once it's whole, so a failed or canceled one never looks finished. Naming it never replaces a file: if the name has
+been taken meanwhile, the video is numbered. A hidden file a crash leaves behind is deleted from the recordings folder at
+the first launch a day or more later.
 
 While you record, searches and FFmpeg don't pause. They move into macOS's background priority band, which runs them at
 low priority, mostly on the efficiency cores and with their disk use throttled. They finish later but leave the

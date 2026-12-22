@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // One combine or compress, made from a snapshot of the session, so the session can be cleared and recorded into while it
 // waits or runs. Exports run one at a time, in the order they were started.
@@ -14,7 +14,8 @@ final class Export: Identifiable {
     }
 
     let id = UUID()
-    let output: URL
+    // Where it goes once it's whole. It changes if the name is taken meanwhile, or the video is renamed.
+    var output: URL
     let items: [SessionItem]
     let size: OutputSize
     let quality: Quality
@@ -31,7 +32,7 @@ final class Export: Identifiable {
     let isSingle: Bool
     let keepsOriginal: Bool
     var status = Status.waiting
-    // What it's doing now, such as "Redacting “clip.mov”".
+    // What it's doing now, such as "Redacting clip 2 of 3".
     var stage: String?
     var progress = 0.0 {
         didSet {
@@ -42,6 +43,10 @@ final class Export: Identifiable {
         }
     }
     var startedAt: Date?
+    // The first clip's picture, for its row in the list.
+    var picture: NSImage?
+    // Whether a failure's row was put away.
+    var isDismissed = false
     @ObservationIgnored private(set) var estimateStart: (date: Date, progress: Double)?
 
     // Running state, kept off the views.

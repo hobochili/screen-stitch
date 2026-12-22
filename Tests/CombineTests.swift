@@ -141,8 +141,7 @@ struct EncodeCleanupTests {
         }
     }
 
-    // FFmpeg fails before writing anything, so the file the user chose to replace is left alone.
-    @Test func failedRunKeepsTheFileItWasReplacing() async throws {
+    @Test func failedRunLeavesAFileOfThatNameAlone() async throws {
         let folder = try TemporaryFolder()
         let input = folder.file("clip.mov")
         try makeVideo(input, width: 320, height: 240)
@@ -157,7 +156,8 @@ struct EncodeCleanupTests {
             Issue.record("expected a failure, got \(model.state)")
             return
         }
-        #expect(FileManager.default.fileExists(atPath: output.path))
+        #expect(try Data(contentsOf: output) == Data("keep me".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted() == ["clip.mov", "existing.mp4"])
     }
 
     @Test func missingClipsAreNamedBeforeFFmpegStarts() async throws {
@@ -183,14 +183,17 @@ struct EncodeCleanupTests {
         let output = folder.file("partial.mp4")
         model.encode(to: output)
         var waited = 0
-        while !FileManager.default.fileExists(atPath: output.path), waited < 100 {
+        // While it's written, only a hidden file is there, which the list and the Finder leave out.
+        let written = { try FileManager.default.contentsOfDirectory(atPath: folder.url.path).filter { $0 != "long.mov" } }
+        while try written().isEmpty, waited < 100 {
             try await Task.sleep(for: .milliseconds(20))
             waited += 1
         }
+        #expect(try written().allSatisfy { $0.hasPrefix(".") })
         model.cancel()
         try await waitWhileEncoding(model)
         #expect(model.state == .idle)
-        #expect(!FileManager.default.fileExists(atPath: output.path))
+        #expect(try written().isEmpty)
     }
 
     // A dark card between two clips, with sound throughout, as the model builds it.
