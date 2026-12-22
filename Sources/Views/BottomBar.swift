@@ -82,6 +82,9 @@ struct StatusLine: View {
                             }
                         }
                         .fixedSize()
+                    } else if let trash = model.justTrashed {
+                        Button("Put Back") { model.putBack(trash) }
+                            .fixedSize()
                     }
                 }
             }
@@ -329,7 +332,33 @@ struct SavedNotice: View {
                 }
                 .fixedSize()
             }
-            .font(.callout)
+            .floatingNotice()
+        }
+    }
+}
+
+// Over the list, once files go to the Trash from it.
+struct TrashedNotice: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        if let notice = model.notice, let trash = model.justTrashed {
+            HStack(spacing: 10) {
+                Text(verbatim: notice)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Button("Put Back") { model.putBack(trash) }
+                    .fixedSize()
+            }
+            .floatingNotice()
+        }
+    }
+}
+
+extension View {
+    // Clear of the buttons along the bottom.
+    fileprivate func floatingNotice() -> some View {
+        font(.callout)
             .controlSize(.small)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -339,11 +368,8 @@ struct SavedNotice: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 64)
             .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
     }
-}
 
-extension View {
     func savedNotice(_ model: StitchModel) -> some View {
         overlay(alignment: .bottom) { SavedNotice() }
             .animation(.snappy, value: model.showsSavedNotice)

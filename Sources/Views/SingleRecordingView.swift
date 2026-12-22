@@ -17,6 +17,8 @@ struct SingleRecordingView: View {
                 CaptureBar()
             }
         }
+        .overlay(alignment: .bottom) { TrashedNotice() }
+        .animation(.snappy, value: model.justTrashed == nil)
         .onAppear { model.refreshRecentVideos() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshReady()

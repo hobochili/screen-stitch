@@ -3,6 +3,7 @@ import SwiftUI
 // Command Line Tools lack the SwiftUIMacros plugin, so view state lives on the model instead of @State.
 struct ContentView: View {
     @Environment(StitchModel.self) private var model
+    @Environment(\.undoManager) private var undoManager
     @State private var windowSize = CGSize(width: 1100, height: 760)
 
     var body: some View {
@@ -110,6 +111,7 @@ struct ContentView: View {
         } isTargeted: { targeted in
             model.isDropTargeted = targeted && !model.isDraggingOut
         }
+        .onChange(of: undoManager, initial: true) { model.undoManager = undoManager }
         // The drop-down goes with its button. Otherwise it would open by itself when the button came back.
         .onChange(of: model.offersStitched) { _, offers in
             if !offers { model.showsStitched = false }

@@ -137,12 +137,17 @@ final class StitchModel {
     var state: EncodeState = .idle {
         didSet { showsErrorDetails = false }
     }
+    // Tells a notice from an earlier one that said the same.
+    @ObservationIgnored private var noticeCount = 0
     var notice: String? {
         didSet {
             removal = nil
-            guard let notice else { return }
+            justTrashed = nil
+            noticeCount += 1
+            guard notice != nil else { return }
+            let count = noticeCount
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-                if self?.notice == notice { self?.notice = nil }
+                if self?.noticeCount == count { self?.notice = nil }
             }
         }
     }
@@ -156,7 +161,30 @@ final class StitchModel {
         var trashed: [URL: URL] = [:]
     }
 
-    private(set) var removal: Removal?
+    // Undo in the Edit menu does what the notice's button does. Taking clips out drops what could be undone before it, so
+    // Undo never reaches past the last thing done.
+    private(set) var removal: Removal? {
+        didSet {
+            guard let undoManager, !undoManager.isUndoing else { return }
+            guard let removal else {
+                undoManager.removeAllActions(withTarget: removalUndo)
+                return
+            }
+            undoManager.removeAllActions()
+            undoManager.registerUndo(withTarget: removalUndo) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let removal = self.removal else { return }
+                    removal.trashed.isEmpty ? self.undoRemoval() : self.putBack()
+                }
+            }
+            undoManager.setActionName(removal.trashed.isEmpty ? "Remove from List" : "Move to Trash")
+        }
+    }
+    @ObservationIgnored private let removalUndo = NSObject()
+    // The main window's.
+    @ObservationIgnored weak var undoManager: UndoManager?
+    // The files just trashed from the list, while the notice about them shows.
+    var justTrashed: TrashedFiles?
     var warning: String? {
         didSet { showsErrorDetails = false }
     }

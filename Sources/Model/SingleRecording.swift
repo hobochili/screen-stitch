@@ -87,9 +87,12 @@ extension StitchModel {
     // Remove from List only takes a file out of the session, so it's offered for files outside the two folders, which
     // would otherwise stay listed.
     func canRemoveFromLibrary(_ file: URL) -> Bool {
+        readyFiles.contains(file.standardizedFileURL) && isOutsideFolders(file)
+    }
+
+    func isOutsideFolders(_ file: URL) -> Bool {
         let folder = file.deletingLastPathComponent().standardizedFileURL
-        return readyFiles.contains(file.standardizedFileURL)
-            && folder != recordingsFolder.standardizedFileURL && folder != screenshotsFolder.standardizedFileURL
+        return folder != recordingsFolder.standardizedFileURL && folder != screenshotsFolder.standardizedFileURL
     }
 
     // Called with each recording as it stops. The recording becomes an export of its own, saved beside it as an MP4.

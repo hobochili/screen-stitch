@@ -35,8 +35,11 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   app that takes files, and they all go, oldest first. Double-click a row to open it.
 - Rest the pointer on a row for a bar of buttons at its right end: the eye opens Quick Look, the next copies the file (a lone
   screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
-  they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash. Put them
-  back from the Finder's Trash.
+  they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash.
+- After **Move to Trash**, a notice offers **Put Back** for about 8 seconds. **Undo Move to Trash** (⌘Z) in the Edit
+  menu works until you quit or take clips out of the stitch, one step at a time. The files go back where they were, and
+  a stitched video goes back in **[Stitched Videos](#combining)** too. If another file has taken a name by then, yours
+  stays in the Trash and a message says so. After you quit, use **Put Back** in the Finder's Trash.
 - Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…**, **Rename…** and **Move to Trash**,
   a way to stitch the videos, and **Check Redactions…** for a video that redacts something. A file outside the
   recordings and screenshots folders, such as one saved before you changed the folder, also has **Remove from List**,
@@ -131,6 +134,7 @@ Finder**, and **Use Default** once you've changed it. Click the folder path in t
 | ⌘] | **Show Stitch** |
 | ⌘[ | **Back** to the list |
 | Space | Preview the selected clips or files in Quick Look, the macOS preview window |
+| ⌘Z | Undo **Move to Trash**, or a clip's **Remove from List** |
 | ⌘N | **Clear Session** |
 | ⌘, | Settings |
 
@@ -205,8 +209,9 @@ Stitch didn't make it. **Remove from List** is the default choice there.
 A clip that a video still being saved uses can't be moved to the Trash. The bottom bar says so, and you can try again
 once the video is done.
 
-After that, **Put Back** in the bottom bar brings the files and their rows back. **Undo** and **Put Back** last until
-the message fades (about 8 seconds) or the list changes. After that, use **Put Back** in the Finder's Trash.
+After that, **Put Back** in the bottom bar brings the files and their rows back. ⌘Z does the same as **Undo** or **Put
+Back**, and all of them last until the message fades (about 8 seconds) or the list changes. After that, use **Put Back**
+in the Finder's Trash.
 
 ## Title cards
 

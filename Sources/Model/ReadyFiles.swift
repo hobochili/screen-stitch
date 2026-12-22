@@ -58,6 +58,7 @@ extension StitchModel {
     func trashSaved(_ files: [URL]) {
         let clipFiles = Set(clips.map(\.url.standardizedFileURL)).union(clipsInUse.map(\.standardizedFileURL))
         var trashed: [URL] = [], kept: [URL] = []
+        var places: [(file: URL, inTrash: URL)] = []
         var failure: Error?
         for file in files.map(\.standardizedFileURL) {
             if clipFiles.contains(file) {
@@ -65,7 +66,9 @@ extension StitchModel {
                 continue
             }
             do {
-                _ = try moveToTrash(file)
+                if let inTrash = try moveToTrash(file) {
+                    places.append((file, inTrash))
+                }
                 log("Moved “\(file.lastPathComponent)” to the Trash")
                 trashed.append(file)
             } catch {
@@ -73,7 +76,12 @@ extension StitchModel {
                 failure = failure ?? error
             }
         }
+        let trash = TrashedFiles(places, from: self)
         forgetTrashed(trashed)
+        // Without knowing where every file went, the Trash's own Put Back still works.
+        if !trashed.isEmpty, places.count == trashed.count {
+            offerPutBack(trash)
+        }
         guard !kept.isEmpty else { return }
         let names = kept.map { "“\($0.lastPathComponent)”" }.formatted(.list(type: .and))
         let reason = switch (failure, kept.count) {
