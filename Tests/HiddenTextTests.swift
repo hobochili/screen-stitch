@@ -1102,13 +1102,13 @@ private func readText(_ url: URL) throws -> [String] {
                                   control: SearchControl(), worker: worker, stallLimit: stallLimit) { _ in }
     }
 
-    // The first run hangs, as when Vision gets stuck, and the second reads normally. Left alone, the stuck run would end
-    // after a minute having read nothing, so reading the frame shows it was stopped and run again.
+    // The first run hangs, as when Vision gets stuck, and the second reads normally. The hang far outlasts the stall
+    // limit, since an overloaded Mac can take over a minute to count 10 seconds of quiet.
     @Test func aStalledWorkerIsStoppedAndItsStretchReadAgain() async throws {
         let folder = try TemporaryFolder()
         let tried = folder.file("tried")
         let worker = try worker("""
-            if [ ! -e '\(tried.path)' ]; then touch '\(tried.path)'; exec sleep 60; fi
+            if [ ! -e '\(tried.path)' ]; then touch '\(tried.path)'; exec sleep 600; fi
             echo '\(frame)'
             """, in: folder)
         // Long enough for the second run to start and answer on a machine busy with other test runs.
@@ -1118,7 +1118,7 @@ private func readText(_ url: URL) throws -> [String] {
 
     @Test func aWorkerThatStallsTwiceFailsTheSearch() async throws {
         let folder = try TemporaryFolder()
-        let worker = try worker("echo '\(frame)'\nexec sleep 60", in: folder)
+        let worker = try worker("echo '\(frame)'\nexec sleep 600", in: folder)
         await #expect {
             _ = try await read(with: worker, stallLimit: 0.6)
         } throws: { error in
