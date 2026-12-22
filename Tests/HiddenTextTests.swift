@@ -485,9 +485,10 @@ import Vision
         }
     }
 
-    // Waits for the background search to look through every clip.
+    // Waits for the background search to look through every clip, for up to 3 minutes, since the scrolling chat can
+    // take more than one while the whole suite runs.
     private func searched(_ model: StitchModel) async throws {
-        for _ in 0..<600 where model.clips.contains(where: { model.needsSearch($0) }) || model.searchingClip != nil {
+        for _ in 0..<1800 where model.clips.contains(where: { model.needsSearch($0) }) || model.searchingClip != nil {
             try await Task.sleep(for: .milliseconds(100))
         }
     }
