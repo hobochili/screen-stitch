@@ -621,6 +621,48 @@ import Vision
         #expect(search.found["9611"] == nil)
     }
 
+    // Search Again throws away what was found, on disk too, so a relaunch doesn't bring a miss back.
+    @Test func forgettingASearchReadsTheClipAfresh() async throws {
+        let folder = try TemporaryFolder()
+        let cache = folder.file("cache")
+        let video = folder.file("clip.mov")
+        try makeVideo(video, width: 320, height: 240)
+        let search = TextSearch(url: video, cacheFolder: cache)
+        search.look(for: ["9611"])
+        await search.finished()
+        #expect(search.found["9611"] == [])
+        search.forget()
+        #expect(search.found.isEmpty)
+        #expect(TextSearch(url: video, cacheFolder: cache).found.isEmpty)
+        search.look(for: ["9611"])
+        #expect(search.isBusy)
+        await search.finished()
+        #expect(search.found["9611"] == [])
+        #expect(TextSearch(url: video, cacheFolder: cache).found["9611"] == [])
+    }
+
+    // Only the chosen clips are searched again, and one already being searched starts over.
+    @Test func searchAgainSearchesTheChosenClipsWithTheList() async throws {
+        let folder = try TemporaryFolder()
+        let model = StitchModel()
+        for name in ["1.mp4", "2.mp4"] {
+            try makeVideo(folder.file(name), width: 320, height: 240)
+            model.items.append(.clip(try Prober.probe(folder.file(name), ffprobe: tools!.ffprobe)))
+        }
+        model.addHiddenText("9611")
+        model.updateSearches()
+        #expect(model.searchingClip == model.clips[0])
+        model.searchAgain([model.clips[0].id])
+        try await searched(model)
+        #expect(!model.clips.contains { model.needsSearch($0) })
+        model.searchAgain([model.clips[1].id])
+        #expect(!model.needsSearch(model.clips[0]))
+        #expect(model.needsSearch(model.clips[1]))
+        try await searched(model)
+        #expect(model.failedSearchClip == nil)
+        #expect(model.hiddenTextStatus(model.hiddenText[0]) == "Not found in these clips")
+    }
+
     // The row's spinner is drawn from `isBusy`, so it has to be told when the search ends.
     @Test func viewsAreToldWhenASearchEnds() async throws {
         let folder = try TemporaryFolder()

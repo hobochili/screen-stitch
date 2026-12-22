@@ -118,6 +118,16 @@ final class TextSearch {
         failure = nil
     }
 
+    // Throws away every place found, on disk too, so the next look reads the whole clip again.
+    func forget() {
+        control.stop()
+        if let file = cacheFile {
+            try? FileManager.default.removeItem(at: file)
+        }
+        found = [:]
+        failure = nil
+    }
+
     private func run() async {
         let control = control
         while failure == nil, !control.isStopped {
@@ -336,6 +346,14 @@ extension StitchModel {
 
     func removeHiddenText(_ text: String) {
         hiddenText.removeAll { $0.text == text }
+    }
+
+    // A clip is never read twice for the same text, so a miss stays missed until it's searched afresh.
+    func searchAgain(_ ids: Set<UUID>) {
+        for clip in clips where ids.contains(clip.id) {
+            textSearches[clip.url]?.forget()
+        }
+        updateSearches()
     }
 
     func setHiddenText(_ text: String, isOn: Bool) {

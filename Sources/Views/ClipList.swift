@@ -273,6 +273,8 @@ struct ClipRow: View {
             let targets = model.targets(for: clip.id)
             Button("Quick Look") { model.preview(clip) }
             Button("Draw Redactions…") { model.drawRedactions(in: clip) }
+            Button("Search Again") { model.searchAgain(targets) }
+                .disabled(model.activeHiddenText.isEmpty)
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting(model.clips.filter { targets.contains($0.id) }.map(\.url))
             }

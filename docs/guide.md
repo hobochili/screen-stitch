@@ -171,8 +171,8 @@ the File menu.
   clips. Double-click a clip's picture to open it.
 - Drag a clip's picture out of the window for its file, or the files of every selected clip. Dragging anywhere else on
   the row moves it.
-- Right-click a row for **Quick Look**, **Draw Redactions…**, **Show in Finder**, **Remove from List** and **Move to
-  Trash**. If the row is one of several selected, the row's buttons and menu act on all of them. See
+- Right-click a row for **Quick Look**, **Draw Redactions…**, **[Search Again](#redacting-text)**, **Show in Finder**,
+  **Remove from List** and **Move to Trash**. If the row is one of several selected, the row's buttons and menu act on all of them. See
   [Removing clips](#removing-clips).
 
 ## Removing clips
@@ -232,7 +232,9 @@ after asking first.
 The search runs by itself in the background, one clip at a time, and **Exports** in the toolbar shows how far it has got. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
 the recording's way. Screen Stitch remembers the places it found for each text, so it doesn't search a clip again for text it
-has already searched. A new piece of text is searched for in every clip. The first search after installing Screen
+has already searched. A new piece of text is searched for in every clip. If a search missed something, right-click the
+clip and choose **Search Again**. Screen Stitch forgets what it found in that clip, or in every selected clip, and
+searches it afresh for the checked text. Its row shows the search as usual, and the next combine uses what it finds. The first search after installing Screen
 Stitch takes about a minute longer while it gets text recognition ready, and the line says so. A clip's row says what it redacts, for example "Redacts “9611” in 3
 places", and "Looking for text to redact…" while it's being searched. The boxes go into the video you save, not into the clip's file, so **Quick Look** still shows the
 text.
