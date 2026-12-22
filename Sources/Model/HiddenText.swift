@@ -473,18 +473,23 @@ extension StitchModel {
         return activeHiddenText.flatMap { Self.places(of: search.found[$0] ?? [], duration: clip.duration) }
     }
 
-    // "Redacts “9611” in 3 places and 2 boxes", for a clip's row, or nil when nothing in it is covered.
+    // "Redacts “9611” in 3 places · 2 boxes drawn", for a clip's row, or nil when nothing in it is covered.
     func redactionSummary(for clip: Clip) -> String? {
         let search = textSearches[clip.url]
-        var parts = activeHiddenText.compactMap { text -> String? in
+        let texts = activeHiddenText.compactMap { text -> String? in
             let count = Self.places(of: search?.found[text] ?? [], duration: clip.duration).count
             return count == 0 ? nil : "“\(text)” in \(count == 1 ? "1 place" : "\(count) places")"
         }
         let boxes = boxes(in: clip).count
-        if boxes > 0 {
-            parts.append(boxes == 1 ? "1 box" : "\(boxes) boxes")
-        }
-        return parts.isEmpty ? nil : "Redacts " + parts.formatted(.list(type: .and))
+        return texts.isEmpty && boxes == 0 ? nil : Self.redactsLine(texts: texts, boxes: boxes)
+    }
+
+    // Boxes are what covers, not what's covered, so they're counted apart from the text: "Redacts “9611” · 1 box drawn",
+    // or "2 boxes drawn" alone.
+    static func redactsLine(texts: [String], boxes: Int) -> String {
+        let drawn = boxes == 0 ? nil : boxes == 1 ? "1 box drawn" : "\(boxes) boxes drawn"
+        let redacts = texts.isEmpty ? nil : "Redacts " + texts.formatted(.list(type: .and))
+        return [redacts, drawn].compactMap { $0 }.joined(separator: " · ")
     }
 
     // How often one entry was found across the clips, or nil before there's anything to say.

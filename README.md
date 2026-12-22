@@ -4,25 +4,25 @@
 
 <h1 align="center">Screen Stitch</h1>
 
-<p align="center">Record a demo or bug report in a few takes, then share it as one small video.</p>
+<p align="center">Get a screenshot or a screen recording into Slack, a form or a message fast, with anything private
+covered.</p>
 
 <p align="center">
-  <img src="docs/images/screenshot.png" width="856" alt="The Screen Stitch window with two recorded clips, a Before
-  title card ahead of the first and an After title card between them, and buttons to Record Another and
-  Combine &amp; Compress">
+  <img src="docs/images/screenshot.png" width="876" alt="The Screen Stitch window: a list of recordings and
+  screenshots made today, newest first, with Record Again and Take Screenshot along the bottom and Stitch and Redact
+  Text in the toolbar">
 </p>
 
-Screen Stitch is a small macOS app. It records a window, a display or part of the screen, or collects clips you already
-have, then combines them into one compressed MP4 with FFmpeg.
+Screen Stitch is a small macOS app for demos and bug reports. Everything you make shows in one list, newest first,
+ready to drag out.
 
-- **Record in takes.** Pick a window, display or area once, and **Record Another** reuses it. ⌃⌥R starts and stops
-  recording from any app.
-- **Bring your own clips.** Add videos you already have, or let Screen Stitch pick up recordings from the macOS
-  Screenshot toolbar as you make them.
-- **Put them in order.** Drag clips into place, preview them in Quick Look and add title cards between them.
-- **Share one small file.** Combine everything into an MP4 sized for sharing, or join matching clips without
-  compressing them again.
-- **Or skip the stitching.** A recording made from the window's list is compressed to an MP4 as soon as you stop.
+- **Screenshots.** Take an area or a window, click words to cover them, then copy it, save it or drag it out.
+- **Recordings.** Record a window, a display or part of the screen. When you stop, it's compressed to a small MP4 with
+  FFmpeg. **Record Again** reuses what you picked, and ⌃⌥R starts and stops recording from any app.
+- **Redact text.** Type text such as the last digits of a card once, and Screen Stitch covers it wherever it shows, in
+  every recording and screenshot. Draw boxes over anything else.
+- **Stitch takes into one video.** Click **Stitch** to record several takes or add videos you already have, put them in
+  order with title cards between them, and combine them into one small MP4.
 
 ## Requirements
 
@@ -69,9 +69,11 @@ is in **About Screen Stitch** and Settings.
 
 1. Click **Record Screen** and pick a window, a display or **Select Area**.
 2. Set up what you're recording, then click **Start** in the floating bar at the top of the screen.
-3. Click **Stop** when you're done. The clip is added to the list.
-4. Click **Record Another** for the next take, or **Add Videos…** to bring in clips you already have.
-5. Drag the clips into order, click **Combine & Compress…** and choose where to save the video.
+3. Click **Stop** when you're done. The recording is compressed and shows at the top of the list. Drag it into Slack, a
+   form or a message.
+4. For one video from several takes, click **Stitch**, then record each take (**Record Again** reuses what you picked)
+   or click **Add Videos…**. Drag the clips into order, click **Combine & Compress…** and choose where to save the
+   video.
 
 ## Learn more
 

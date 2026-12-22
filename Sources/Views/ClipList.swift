@@ -100,12 +100,11 @@ struct RecordAnotherBar: View {
     }
 }
 
-// Record Another with an arrow for Record Something Else…. SwiftUI's own split button (a Menu with a primary action)
+// Record Again with an arrow for Record Something Else…. SwiftUI's own split button (a Menu with a primary action)
 // stays grey whatever its tint, so this one is drawn to the same size in red.
 struct RecordSplitButton: View {
     @Environment(StitchModel.self) private var model
     @Environment(\.isEnabled) private var isEnabled
-    var title: LocalizedStringKey = "Record Another"
 
     // AppKit draws a menu's label in the text color, black in light mode, whatever color SwiftUI asks for. A symbol
     // with its own color keeps it.
@@ -118,7 +117,7 @@ struct RecordSplitButton: View {
             Button { model.recording.startRecording() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "record.circle")
-                    Text(title)
+                    Text("Record Again")
                 }
                 .padding(.horizontal, 13)
                 .frame(height: 28)
@@ -285,7 +284,7 @@ struct ClipRow: View {
     }
 
     private var detail: String {
-        [ItemText.when(clip.date), formatDuration(clip.duration), "\(clip.width)×\(clip.height)", formatBytes(clip.fileSize)]
+        [ItemText.when(clip.date), "\(clip.width)×\(clip.height)", formatBytes(clip.fileSize)]
             .joined(separator: " · ")
     }
 

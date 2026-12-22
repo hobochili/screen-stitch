@@ -33,6 +33,12 @@ import Testing
         #expect(StitchModel.notFoundLine(["9820", "Smith", "Jones"]) == "3 not found: 9820, Smith, and Jones")
     }
 
+    @Test func boxesAreCountedApartFromTheText() {
+        #expect(StitchModel.redactsLine(texts: ["“9611” in 3 places"], boxes: 0) == "Redacts “9611” in 3 places")
+        #expect(StitchModel.redactsLine(texts: ["“9611”", "“9820”"], boxes: 1) == "Redacts “9611” and “9820” · 1 box drawn")
+        #expect(StitchModel.redactsLine(texts: [], boxes: 2) == "2 boxes drawn")
+    }
+
     @Test func turningRedactionOffClearsTheStatus() {
         let model = StitchModel()
         #expect(model.hidingStatus == nil)

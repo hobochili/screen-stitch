@@ -188,26 +188,20 @@ struct LibraryFileRow: View {
         }
     }
 
-    // "9:30 AM · 2880×1800 · 388 KB" for a screenshot today, "Yesterday at 4:52 PM · 1:11 · 2.9 MB" for an earlier video.
+    // "9:30 AM · 2880×1800 · 388 KB" for a screenshot today, "Yesterday at 4:52 PM · 2.9 MB" for an earlier video, whose
+    // length is on its picture.
     private var detail: String {
-        let when = ItemText.when(file.date)
-        let size = file.isScreenshot ? file.pixels.map { "\(Int($0.width))×\(Int($0.height))" } : file.duration.map(formatDuration)
-        return ([when, size, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        let size = file.isScreenshot ? file.pixels.map { "\(Int($0.width))×\(Int($0.height))" } : nil
+        return ([ItemText.when(file.date), size, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
 
     private var badge: ItemBadge? {
         guard let record = model.hiddenRecord(for: file.url), !record.isEmpty else { return nil }
         let missing = record.missing
         if !missing.isEmpty {
-            let names = missing.map { "“\($0)”" }.formatted(.list(type: .and))
-            return ItemBadge(text: "\(names) \(missing.count == 1 ? "wasn't" : "weren't") found", kind: .warns)
+            return ItemBadge(text: StitchModel.notFoundLine(missing.map { "“\($0)”" }), kind: .warns)
         }
-        var parts = record.texts.map { "“\($0)”" }
-        let boxes = record.drawnPlaces.count
-        if boxes > 0 {
-            parts.append(boxes == 1 ? "1 box" : "\(boxes) boxes")
-        }
-        return ItemBadge(text: "Redacts " + parts.formatted(.list(type: .and)))
+        return ItemBadge(text: StitchModel.redactsLine(texts: record.texts.map { "“\($0)”" }, boxes: record.drawnPlaces.count))
     }
 }
 
@@ -252,7 +246,7 @@ struct CaptureBar: View {
             Divider()
             HStack(spacing: 12) {
                 if model.recording.canReuseLastTarget {
-                    RecordSplitButton(title: "Record Again")
+                    RecordSplitButton()
                 } else {
                     Button { model.recording.startRecording() } label: {
                         Label("Record Screen", systemImage: "record.circle")

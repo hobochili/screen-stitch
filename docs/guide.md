@@ -33,8 +33,8 @@ Recordings wait their turn.
 - Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…** and **Move to Trash**, and **Check
   Redactions…** for a video that redacts something. A file saved outside the recordings and screenshots folders, such
   as a video combined somewhere else, also has **Remove from List**, which leaves the file where it is.
-- A file Screen Stitch named reads as **Recording** or **Screenshot**, with when you made it, its length or size in
-  pixels, and how big it is. Point at a row for the file's name. A video that redacts text says what.
+- A file Screen Stitch named reads as **Recording** or **Screenshot**, with when you made it, a screenshot's size in
+  pixels, and how big it is. A video's length is on its picture. Point at a row for the file's name. A video that redacts text says what.
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**. The microphone beside it turns your voice on or off for new recordings.
 - Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
@@ -82,9 +82,9 @@ centered with black bars around it, and one that gets bigger is scaled down to f
 
 ### Record another take
 
-Once the stitch has clips, **Record Another** reuses the last window, display or area and goes straight to the floating
-bar. "Same as last time" next to the button shows what it will reuse. To record something else, click the arrow on
-**Record Another** and choose **Record Something Else…** (⇧⌘R), or click **Change…** in the floating bar.
+Once the stitch has clips, **Record Again** reuses the last window, display or area and goes straight to the floating
+bar, as it does on the list. "Same as last time" next to the button shows what it will reuse. To record something else,
+click the arrow on **Record Again** and choose **Record Something Else…** (⇧⌘R), or click **Change…** in the floating bar.
 
 If that window or display is gone, the sheet opens instead. Clearing the session or quitting forgets the last choice, so
 the next recording starts at the sheet.
@@ -142,7 +142,7 @@ put them in order, then combine them. Everything you save shows in [the list](#t
 
 Before you have any clips, the stitch shows a big red **Record Screen** button, with **Add Videos…** below it. After
 that, it shows its clips. **Title Cards** is in the header above them, and the **⋯** beside it has **Sort by Date** and
-**Clear Session**. **Record Another** is just below the clips, with **Take Screenshot** on the right. The bottom bar,
+**Clear Session**. **Record Again** is just below the clips, with **Take Screenshot** on the right. The bottom bar,
 below that, is where you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
 first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
 then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
@@ -164,7 +164,8 @@ the File menu.
 
 - New clips are placed by when they were recorded (see [Order](how-it-works.md#order)). Drag rows to reorder them, and
   the video follows the list from top to bottom. **Sort by Date** puts the clips back in recording order.
-- Each row shows the clip's picture with its length, then when it was recorded, its size and what it redacts. Click a
+- Each row shows the clip's picture with its length, then when it was recorded, its size in pixels and on disk, and
+  what it redacts, for example "Redacts “9611” in 3 places · 2 boxes drawn". Click a
   row to select it, ⌘-click or ⇧-click to select several, and ↑ and ↓ to move.
 - The buttons on the right of a row are **Quick Look** (the eye), **Draw Redactions…** (the dashed box) and **Remove
   from List** (⊖). Space opens Quick Look on the selected rows too, as in the Finder, and while it's open, ↑ and ↓ switch

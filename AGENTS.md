@@ -45,6 +45,6 @@ Judge every change by these. Each should get faster or calmer, never slower.
 - **Keep the guide in step.** A change anyone can see updates docs/guide.md in the same commit, and README.md when its
   feature list or quick start changes. The guide says what's true now, not what changed.
 - **Land** each change on its own with `shiplanes land`, which rebases onto `main`, runs `./test.sh`, pushes and
-  installs. Title the commit with what the user sees now ("Show Ready to Attach newest first") and give the why in the
+  installs. Title the commit with what the user sees now ("Put Redact Text in the toolbar") and give the why in the
   body.
 - **Comments** earn their place: a gotcha or a reason, one or two lines, true now, active voice, no semicolons.
