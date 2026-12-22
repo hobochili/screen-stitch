@@ -226,13 +226,13 @@ struct LibraryFileRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     RenameField()
                         .frame(maxWidth: 320)
-                    ItemText(title: nil, detail: detail, badge: badge, isSaved: isSaved)
+                    ItemText(title: nil, detail: detail, badge: model.redactionBadge(for: url), isSaved: isSaved)
                 }
             } input: {
                 EmptyView()
             }
         } else {
-            ItemRow(title: ItemText.title(of: url), detail: detail, badge: badge, isSaved: isSaved,
+            ItemRow(title: ItemText.title(of: url), detail: detail, badge: model.redactionBadge(for: url), isSaved: isSaved,
                     actions: isSaved ? AnyView(SavedActions(file: url)) : nil, buttons: buttons) {
                 picture
             } input: {
@@ -252,14 +252,16 @@ struct LibraryFileRow: View {
         let count = model.justSaved.flatMap { $0.file == file.url && $0.clipCount > 1 ? "\($0.clipCount) clips" : nil }
         return ([ItemText.when(file.date), size, count, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
+}
 
-    private var badge: ItemBadge? {
-        guard let record = model.hiddenRecord(for: file.url), !record.isEmpty else { return nil }
+extension StitchModel {
+    func redactionBadge(for file: URL) -> ItemBadge? {
+        guard let record = hiddenRecord(for: file), !record.isEmpty else { return nil }
         let missing = record.missing
         if !missing.isEmpty {
-            return ItemBadge(text: StitchModel.notFoundLine(missing.map { "“\($0)”" }), kind: .warns)
+            return ItemBadge(text: Self.notFoundLine(missing.map { "“\($0)”" }), kind: .warns)
         }
-        return ItemBadge(text: StitchModel.redactsLine(record))
+        return ItemBadge(text: Self.redactsLine(record))
     }
 }
 
@@ -359,12 +361,14 @@ struct RenameField: NSViewRepresentable {
 struct ExportItemRow: View {
     @Environment(StitchModel.self) private var model
     let export: Export
+    // Puts what it's doing under the bar, where there's no room beside it.
+    var isNarrow = false
 
     var body: some View {
         let failed = if case .failed = export.status { true } else { false }
         ItemRow(title: ItemText.title(of: export.output), detail: failed ? nil : export.statusText,
                 badge: failed ? ItemBadge(text: export.statusText, kind: .warns) : nil,
-                progress: export.status == .running ? export.progress : nil, keepsButtons: true, buttons: buttons(failed: failed)) {
+                progress: export.status == .running ? export.progress : nil, isNarrow: isNarrow, keepsButtons: true, buttons: buttons(failed: failed)) {
             ItemPicture(image: export.picture, duration: export.duration, dims: !failed)
         } input: {
             EmptyView()
@@ -447,6 +451,8 @@ struct MicrophoneButton: View {
 struct LibraryFileInput: NSViewRepresentable {
     let file: URL
     let model: StitchModel
+    // Outside the list, a drag takes only this file and a click selects nothing.
+    var isAlone = false
 
     func makeNSView(context: Context) -> InputView {
         InputView()
@@ -455,12 +461,14 @@ struct LibraryFileInput: NSViewRepresentable {
     func updateNSView(_ view: InputView, context: Context) {
         view.file = file
         view.model = model
+        view.isAlone = isAlone
         view.toolTip = file.lastPathComponent
     }
 
     final class InputView: NSView, NSDraggingSource {
         var file: URL?
         weak var model: StitchModel?
+        var isAlone = false
         private var down: NSEvent?
         private var wasSelected = false
         private var dragged = false
@@ -488,6 +496,10 @@ struct LibraryFileInput: NSViewRepresentable {
             guard let model, let file else { return }
             down = event
             dragged = false
+            if isAlone {
+                if event.clickCount == 2 { NSWorkspace.shared.open(file) }
+                return
+            }
             wasSelected = model.librarySelection.contains(file)
             if !wasSelected {
                 model.librarySelection = [file]
@@ -503,7 +515,7 @@ struct LibraryFileInput: NSViewRepresentable {
 
         // A selected file clicked without dragging becomes the only one selected, as in the Finder.
         override func mouseUp(with event: NSEvent) {
-            guard let model, let file, !dragged, wasSelected else { return }
+            guard let model, let file, !isAlone, !dragged, wasSelected else { return }
             model.librarySelection = [file]
         }
 
@@ -513,7 +525,7 @@ struct LibraryFileInput: NSViewRepresentable {
             else { return }
             dragged = true
             NSApp.preventWindowOrdering()
-            let items = NSDraggingItem.files(model.libraryToDrag(file), from: convert(down.locationInWindow, from: nil)) { url in
+            let items = NSDraggingItem.files(isAlone ? [file] : model.libraryToDrag(file), from: convert(down.locationInWindow, from: nil)) { url in
                 model.videoThumbnails[url] ?? NSWorkspace.shared.icon(forFile: url.path)
             }
             model.isDraggingOut = true

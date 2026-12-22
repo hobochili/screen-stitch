@@ -289,7 +289,13 @@ final class StitchModel {
     var opensHideTextListAfterReview = false
     // Combines and compresses, oldest first: running, waiting and finished.
     var exports: [Export] = []
-    var showsExports = false
+    // The videos made on the Stitch page, oldest first, which its toolbar drops down. They outlast the session.
+    var stitchedVideos: [URL] = [] {
+        didSet { scheduleSave() }
+    }
+    var showsStitched = false
+    // A video finished while another app was in front, so the drop-down opens on coming back.
+    @ObservationIgnored var opensStitchedWhenActive = false
     // What exports and searches have done, for the Export Log window.
     private(set) var logLines: [LogLine] = []
     // Goes up when the session is cleared, so an export finishing later only shows in the session it came from.
@@ -384,10 +390,6 @@ final class StitchModel {
 
     func clearLog() {
         logLines = []
-    }
-
-    func clearFinishedExports() {
-        exports.removeAll { !$0.isActive }
     }
 
     func chooseFiles() {
@@ -503,7 +505,9 @@ final class StitchModel {
             ready: readyFiles,
             drawnBoxes: Dictionary(uniqueKeysWithValues: drawnBoxes.filter { url, boxes in !boxes.isEmpty && clips.contains { $0.url == url } }
                 .map { ($0.key.path, $0.value) }),
-            hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { readyFiles.contains($0.key) || sessionOutputs.contains($0.key) }.map { ($0.key.path, $0.value) })
+            hiddenRecords: Dictionary(uniqueKeysWithValues: hiddenRecords.filter { (readyFiles + sessionOutputs + stitchedVideos).contains($0.key) }
+                .map { ($0.key.path, $0.value) }),
+            stitched: stitchedVideos.isEmpty ? nil : stitchedVideos
         )
         try? saved.save(to: sessionFile)
     }
@@ -549,6 +553,8 @@ final class StitchModel {
         // A session kept by an older version has only its videos.
         let ready = saved.ready ?? saved.outputs
         readyFiles = ready + readyFiles.filter { !ready.contains($0) }
+        let stitched = saved.stitched ?? saved.outputs
+        stitchedVideos = stitched + stitchedVideos.filter { !stitched.contains($0) }
         for (path, boxes) in saved.drawnBoxes ?? [:] where restored.contains(where: { $0.clip?.url.path == path }) {
             drawnBoxes[URL(fileURLWithPath: path)] = boxes
         }
@@ -1685,7 +1691,10 @@ final class StitchModel {
             checkedVideos.remove(output)
             if export.isSingle {
                 finishSingle(export)
-            } else if export.session == sessionNumber {
+            } else {
+                stitchedVideos.append(output)
+            }
+            if !export.isSingle, export.session == sessionNumber {
                 // An export from a session that has since been cleared isn't added to the new one.
                 sessionOutputs.removeAll { $0 == output }
                 sessionOutputs.append(output)

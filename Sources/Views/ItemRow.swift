@@ -131,14 +131,14 @@ struct HoverButtons: ViewModifier {
 
 extension ItemRow where Details == ItemText {
     init(number: String? = nil, title: String, detail: String? = nil, badge: ItemBadge? = nil, progress: Double? = nil,
-         isSaved: Bool = false, actions: AnyView? = nil, keepsButtons: Bool = false, buttons: [RowButton],
+         isSaved: Bool = false, isNarrow: Bool = false, actions: AnyView? = nil, keepsButtons: Bool = false, buttons: [RowButton],
          @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
         self.number = number
         self.actions = actions
         self.keepsButtons = keepsButtons
         self.buttons = buttons
         self.picture = picture()
-        details = ItemText(title: title, detail: detail, badge: badge, progress: progress, isSaved: isSaved)
+        details = ItemText(title: title, detail: detail, badge: badge, progress: progress, isSaved: isSaved, isNarrow: isNarrow)
         self.input = input()
     }
 }
@@ -152,6 +152,7 @@ struct ItemText: View {
     var progress: Double?
     // Marks the video saved last.
     var isSaved = false
+    var isNarrow = false
 
     // The names Screen Stitch gives say only when, which the details say better, so they read as what the file is.
     static func title(of file: URL) -> String {
@@ -187,7 +188,8 @@ struct ItemText: View {
                     .truncationMode(.middle)
             }
             if progress != nil || detail != nil {
-                HStack(spacing: 8) {
+                let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     if let progress {
                         ProgressView(value: progress)
                             .controlSize(.small)

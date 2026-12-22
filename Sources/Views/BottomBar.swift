@@ -253,8 +253,8 @@ struct CombineButton: View {
     }
 }
 
-// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Show goes to it in
-// the list, and dragging its line here takes the file too.
+// The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. It drops down
+// from the toolbar, and dragging its line here takes the file too.
 struct SavedVideoLine: View {
     @Environment(StitchModel.self) private var model
 
@@ -293,17 +293,10 @@ struct SavedVideoLine: View {
                     .help([abbreviatedPath(video), model.hiddenSummary(for: video), model.missingNote(for: video)]
                         .compactMap { $0 }.joined(separator: "\n"))
                 }
-                Group {
-                    if redacts {
-                        CheckRedactionsButton(video: video)
-                    }
-                    if model.justSaved?.file == video.standardizedFileURL {
-                        Button("Show") { model.showSaved() }
-                            .help("Show the video in the list")
-                            .disabled(!model.canShowSaved)
-                    }
+                if redacts {
+                    CheckRedactionsButton(video: video)
+                        .fixedSize()
                 }
-                .fixedSize()
             }
         }
     }
@@ -316,7 +309,7 @@ struct SavedVideoLine: View {
     }
 }
 
-// Over an open sheet, which hides the list, when a video finishes saving.
+// Over an open sheet, which hides the video, when a video finishes saving.
 struct SavedNotice: View {
     @Environment(StitchModel.self) private var model
 
@@ -330,7 +323,7 @@ struct SavedNotice: View {
                     .truncationMode(.middle)
                 Group {
                     Button("Show") { model.showSaved() }
-                        .help(model.following.isEmpty ? "Close this and show the video in the list" : "Wait for the box to be followed through the clip")
+                        .help(model.following.isEmpty ? "Close this and show the video" : "Wait for the box to be followed through the clip")
                         .disabled(!model.canShowSaved)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved.file]) }
                 }

@@ -115,7 +115,8 @@ reads it back on the next launch. It holds the clip list in order, the title car
 style, whether you've reordered by hand (see [Order](#order)), which clips were recorded in the session and the videos
 saved from it, with the text each one redacted and where. The list of text to redact isn't in this file. It's kept in
 the app's settings. Clips are files, so only their paths are saved. Each is read again on launch, and any that were
-moved, deleted or can't be read are left out with a warning. **Clear Session** empties the file.
+moved, deleted or can't be read are left out with a warning. **Clear Session** empties the file, except for the videos in
+**Stitched Videos** and what they redact.
 
 ## Command line
 

@@ -91,6 +91,7 @@ extension StitchModel {
         recentVideos.removeAll { gone.contains($0.url) }
         librarySelection.subtract(gone)
         sessionOutputs.removeAll { gone.contains($0) }
+        stitchedVideos.removeAll { gone.contains($0) }
         files.forEach { videoThumbnails[$0] = nil }
         if let saved = justSaved, gone.contains(saved.file) {
             justSaved = nil

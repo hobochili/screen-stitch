@@ -41,12 +41,12 @@ import Testing
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
-    func combineShowsTheVideoAtTheTopOfTheListWithoutAskingWhere() async throws {
+    func combineStaysOnTheStitchAndDropsTheVideoDown() async throws {
         try addClips(["1.mov", "2.mov"])
         model.page = .stitch
         model.combine()
-        #expect(model.page == .library)
-        #expect(model.clips.count == 2)
+        #expect(model.page == .stitch && model.clips.count == 2)
+        #expect(model.stitchedExports.count == 1 && model.stitchedFiles.isEmpty)
         #expect(model.libraryExports.map { ItemText.title(of: $0.output) } == ["Stitched Video"])
         #expect(model.justSaved == nil)
         await settle { model.justSaved != nil }
@@ -57,17 +57,24 @@ import Testing
         #expect(saved.clipCount == 2 && saved.bytes > 0 && model.savedHighlight != nil)
         #expect(names == [saved.file.lastPathComponent])
         #expect(!model.showsSavedNotice)
-        // Back on the stitch, the bar tells of it, and Show goes to it.
-        model.page = .stitch
+        #expect(model.page == .stitch && (model.showsStitched || model.opensStitchedWhenActive))
+        #expect(model.stitchedExports.isEmpty && model.stitchedFiles.map(\.url) == [saved.file])
         #expect(model.newsVideo == saved.file)
-        model.savedHighlight = nil
-        model.showSaved()
-        #expect(model.page == .library && model.savedHighlight != nil)
+        // It outlasts the session, until it's cleared or its file goes.
+        model.clearSession(.keepFiles)
+        #expect(model.stitchedFiles.map(\.url) == [saved.file])
+        #expect(model.offersStitched)
+        model.page = .library
+        #expect(!model.offersStitched)
+        model.page = .stitch
+        model.clearStitched()
+        #expect(!model.offersStitched && model.stitchedFiles.isEmpty && names == [saved.file.lastPathComponent])
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
     func aVideoSavedUnderASheetSaysSoAndShowClosesTheSheet() async throws {
         try addClips(["1.mov"])
+        model.page = .stitch
         model.combine()
         #expect(model.libraryExports.map { ItemText.title(of: $0.output) } == ["Compressed Video"])
         model.showsHideTextList = true
@@ -80,7 +87,9 @@ import Testing
         #expect(model.showsHideTextList)
         model.following[box] = nil
         model.showSaved()
-        #expect(!model.showsHideTextList && !model.showsSavedNotice && model.page == .library)
+        #expect(!model.showsHideTextList && !model.showsSavedNotice && model.page == .stitch)
+        await settle { model.showsStitched }
+        #expect(model.showsStitched)
     }
 
     // Saving never replaces a file, even one that turns up while the video saves.
@@ -150,6 +159,7 @@ import Testing
         let video = try file("Stitched 2026-12-22 at 10.41.12 AM.mp4")
         let record = HiddenRecord(texts: ["9611"], places: [])
         model.sessionOutputs = [video]
+        model.stitchedVideos = [video]
         model.addReady(video)
         model.hiddenRecords[video] = record
         model.checkedVideos = [video]
@@ -164,7 +174,7 @@ import Testing
         #expect(names == ["Checkout- bug.mp4"])
         #expect(model.renaming == nil && model.warning == nil)
         #expect(model.library.map(\.url) == [new])
-        #expect(model.sessionOutputs == [new] && model.readyFiles == [new] && model.librarySelection == [new])
+        #expect(model.stitchedVideos == [new] && model.sessionOutputs == [new] && model.readyFiles == [new] && model.librarySelection == [new])
         #expect(model.hiddenRecords == [new: record] && model.checkedVideos == [new])
         #expect(model.justSaved?.file == new && model.newsVideo == new)
     }
@@ -198,6 +208,26 @@ import Testing
         model.finishRenaming()
         #expect(model.warning == "Couldn't rename “a.mp4”, since it's also a clip.")
         #expect(names == ["a.mp4"])
+    }
+
+    @Test(.enabled(if: tools != nil, "needs FFmpeg"))
+    func stitchedVideosComeBackAfterARelaunchAndLeaveWithTheirFiles() async throws {
+        let video = try file("a.mp4"), other = try file("b.mp4")
+        let record = HiddenRecord(texts: ["9611"], places: [])
+        model.sessionFile = takes.file("session.json")
+        model.stitchedVideos = [video, other]
+        model.hiddenRecords = [video: record]
+        model.clearSession(.keepFiles)
+        model.saveSession()
+        let after = StitchModel()
+        after.useGlobalShortcuts = false
+        after.sessionFile = model.sessionFile
+        await after.restoreSession()?.value
+        #expect(after.stitchedFiles.map(\.url) == [other, video])
+        #expect(after.hiddenRecords == [video: record])
+        after.moveToTrash = { try FileManager.default.removeItem(at: $0); return nil }
+        after.trashSaved([other])
+        #expect(after.stitchedVideos == [video])
     }
 
     // The list still offers to check a video after its session is cleared.

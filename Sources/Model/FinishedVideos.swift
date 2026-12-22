@@ -5,6 +5,8 @@ struct JustSaved: Equatable {
     var file: URL
     let bytes: Int64
     let clipCount: Int
+    // Made on the Stitch page, whose toolbar drops it down.
+    var isStitched = true
 }
 
 // A file in the list whose name is being typed.
@@ -66,7 +68,7 @@ extension StitchModel {
         }
     }
 
-    // Combine's button. The video goes beside the recordings, named for when it was made, and the list shows it saving.
+    // Combine's button. The video goes beside the recordings, named for when it was made.
     func combine(compressing: Bool = true) {
         guard !clips.isEmpty else { return }
         do {
@@ -76,15 +78,15 @@ extension StitchModel {
             return
         }
         let name = "\(clips.count == 1 ? "Compressed" : "Stitched") \(Recorder.fileDate.string(from: Date()))"
-        if encode(to: freeOutput(named: name, in: recordingsFolder), compressing: compressing) {
-            page = .library
-        }
+        encode(to: freeOutput(named: name, in: recordingsFolder), compressing: compressing)
     }
 
-    // Marks the video in the list, and over an open sheet, which hides the list, says that it's saved.
+    // Marks the video in the list and drops it down on the Stitch page. An open sheet hides both, so a notice over it says
+    // that it's saved.
     func announce(_ export: Export, bytes: Int64) {
         let file = export.output.standardizedFileURL
-        justSaved = JustSaved(file: file, bytes: bytes, clipCount: export.clips.count)
+        justSaved = JustSaved(file: file, bytes: bytes, clipCount: export.clips.count,
+                              isStitched: !export.isSingle)
         let highlight = UUID()
         savedHighlight = highlight
         showsSavedNotice = hasOpenSheet
@@ -102,6 +104,50 @@ extension StitchModel {
             }
         }
         refreshRecentVideos()
+        if !export.isSingle, page == .stitch { offerStitched() }
+    }
+
+    // Videos being saved from the stitch, newest first, after any that failed.
+    var stitchedExports: [Export] { libraryExports.filter { !$0.isSingle } }
+
+    // The stitched videos that are still there, newest first.
+    var stitchedFiles: [RecentVideo] {
+        let known = Dictionary(library.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        return stitchedVideos.reversed().lazy.compactMap { url in
+            if let file = known[url] { return file }
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let date = attributes[.modificationDate] as? Date else { return nil }
+            return RecentVideo(url: url, date: date, bytes: (attributes[.size] as? NSNumber)?.int64Value ?? 0)
+        }
+    }
+
+    // Whether the toolbar has the drop-down. The list shows the same videos, so only the stitch needs it.
+    var offersStitched: Bool { page == .stitch && (!stitchedExports.isEmpty || !stitchedFiles.isEmpty) }
+
+    // Drops the stitched videos down with the new one at the top, unless that would interrupt something.
+    func offerStitched() {
+        guard !hasOpenSheet, !recording.isRecording, !(NSApp?.keyWindow?.firstResponder is NSText) else { return }
+        if NSApp?.isActive == false {
+            opensStitchedWhenActive = true
+        } else {
+            showsStitched = true
+        }
+    }
+
+    // After the click that brought the app forward, which would close it again.
+    func openStitchedIfWaiting() {
+        guard opensStitchedWhenActive else { return }
+        opensStitchedWhenActive = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, page == .stitch else { return }
+            offerStitched()
+        }
+    }
+
+    // Empties the drop-down. The files stay where they are, and in the list.
+    func clearStitched() {
+        stitchedExports.filter { !$0.isActive }.forEach(dismiss)
+        stitchedVideos = []
     }
 
     var hasOpenSheet: Bool {
@@ -115,15 +161,18 @@ extension StitchModel {
     }
 
     func showSaved() {
-        guard justSaved != nil, canShowSaved else { return }
+        guard let justSaved, canShowSaved else { return }
         showsSavedNotice = false
         if redactingClip != nil { closeRedactions() }
         showsHideTextList = false
         opensHideTextListAfterReview = false
         if hiddenTextReview != nil { closeHiddenTextReview() }
         if recording.state == .picking { recording.cancelRecording() }
-        page = .library
+        page = justSaved.isStitched ? .stitch : .library
         savedHighlight = UUID()
+        guard justSaved.isStitched else { return }
+        // A popover can't open until the sheet has gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.showsStitched = true }
     }
 
     // Takes a failed export's row out of the list, and the stitch's message about it.
@@ -205,6 +254,7 @@ extension StitchModel {
         }
         sessionOutputs = sessionOutputs.map(moved)
         readyFiles = readyFiles.map(moved)
+        stitchedVideos = stitchedVideos.map(moved)
         refreshRecentVideos()
     }
 }

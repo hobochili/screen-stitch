@@ -110,6 +110,10 @@ struct ContentView: View {
         } isTargeted: { targeted in
             model.isDropTargeted = targeted && !model.isDraggingOut
         }
+        // The drop-down goes with its button. Otherwise it would open by itself when the button came back.
+        .onChange(of: model.offersStitched) { _, offers in
+            if !offers { model.showsStitched = false }
+        }
         // On the stitch, the clip buttons wait until there's a clip. Before then, the start screen and the File menu offer
         // the same things.
         .toolbar {
@@ -126,16 +130,9 @@ struct ContentView: View {
                     RestartToUpdateButton()
                 }
             }
-            // Shown once anything has been exported, so finished exports and the log stay in reach, and while text is
-            // searched for.
-            if !model.exports.isEmpty || !model.searchesToShow.isEmpty {
+            if model.offersStitched {
                 ToolbarItem {
-                    Button("Exports", systemImage: "arrow.down.circle") { model.showsExports.toggle() }
-                        .help("Videos saved or being saved since Screen Stitch opened, and any search for text under way")
-                        .popover(isPresented: Binding(get: { model.showsExports }, set: { model.showsExports = $0 }), arrowEdge: .bottom) {
-                            ExportsList()
-                                .environment(model)
-                        }
+                    StitchedVideosButton()
                 }
             }
             if !locked, model.page == .library {

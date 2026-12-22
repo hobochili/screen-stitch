@@ -406,20 +406,6 @@ extension StitchModel {
         return wanted
     }
 
-    // The clips still to be searched, in the order they will be, for the Exports list. The save in progress shows its
-    // own clips' searches as its first step, so they're left out.
-    var searchesToShow: [Clip] {
-        let saving = runningExport.flatMap { $0.texts.isEmpty || $0.joins ? nil : $0 }
-        var seen: Set<URL> = []
-        return searchWants.compactMap { want in
-            guard needsSearch(want.clip, for: want.texts), seen.insert(want.clip.url).inserted else { return nil }
-            if let saving, saving.clips.contains(where: { $0.url == want.clip.url }), needsSearch(want.clip, for: saving.texts) {
-                return nil
-            }
-            return want.clip
-        }
-    }
-
     // Searches one clip at a time, in searchWants' order. While recording, searches and FFmpeg carry on in the background
     // band and redacting waits, so capture keeps the processors and video encoder it needs.
     func updateSearches() {

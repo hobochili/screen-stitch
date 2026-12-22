@@ -101,13 +101,10 @@ struct ExportQueueTests {
     @Test func aSearchTheSaveIsWaitingOnShowsOneProgress() async throws {
         let model = try model(["1.mov"])
         model.addHiddenText("9611")
-        #expect(model.searchesToShow.map(\.name) == ["1.mov"])
         model.encode(to: folder.file("out.mp4"))
         let entry = model.hiddenText[0]
         #expect(model.barStatus == .saving)
         #expect(model.searchingClip == model.clips.first)
-        // The save's row in the Exports list shows its search, so the list has no row of its own for it.
-        #expect(model.searchesToShow.isEmpty)
         #expect(model.hidingStatus?.detail == "Looking through the clip for the save…")
         // Once something outranks the save in the bar, the status gives the search's own progress.
         model.notice = "Removed 1 clip."
@@ -118,7 +115,6 @@ struct ExportQueueTests {
         model.items = [try clip("2.mov")]
         #expect(model.hidingStatus?.detail == "Waiting to look through the clip…")
         #expect(model.hiddenTextState(entry)?.text == "Waiting…")
-        #expect(model.searchesToShow.map(\.name) == ["2.mov"])
         model.exports.forEach { model.cancel($0) }
         try await waitForExports(model)
     }

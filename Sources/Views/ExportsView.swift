@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The export in progress and how many wait behind it, on one line. Details lists every export, as Safari lists its
-// downloads, and drops out when the line is short of room.
+// The export in progress and how many wait behind it, on one line. Details opens the stitched videos, and goes when the
+// line is short of room.
 struct ExportsLine: View {
     @Environment(StitchModel.self) private var model
 
@@ -28,7 +28,7 @@ struct ExportsLine: View {
                 .help("Saving “\(export.name)”")
             Group {
                 if details {
-                    Button("Details") { model.showsExports.toggle() }
+                    Button("Details") { model.showsStitched = true }
                 }
                 Button("Cancel") { model.cancel(export) }
             }
@@ -37,146 +37,113 @@ struct ExportsLine: View {
     }
 }
 
-// Every export since the app opened, newest first, with what each is doing, below any text search under way.
-struct ExportsList: View {
+// The Stitch page's finished videos, as a browser has its downloads: a ring fills as one saves, and the button drops them
+// down to drag out.
+struct StitchedVideosButton: View {
     @Environment(StitchModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        Button { model.showsStitched.toggle() } label: {
+            Label {
+                Text("Stitched Videos")
+            } icon: {
+                if let export = model.runningExport, !export.isSingle {
+                    ZStack {
+                        Circle()
+                            .stroke(.tertiary, lineWidth: 1.5)
+                        Circle()
+                            .trim(from: 0, to: max(export.progress, 0.02))
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 8, weight: .bold))
+                    }
+                    .frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: "arrow.down.circle")
+                }
+            }
+        }
+        .help("Your stitched videos, to drag out")
+        .popover(isPresented: Binding(get: { model.showsStitched }, set: { model.showsStitched = $0 }), arrowEdge: .bottom) {
+            StitchedVideosList()
+                .environment(model)
+        }
+    }
+}
+
+struct StitchedVideosList: View {
+    @Environment(StitchModel.self) private var model
+
+    var body: some View {
+        let exports = model.stitchedExports, files = model.stitchedFiles
         VStack(alignment: .leading, spacing: 0) {
-            Text("Exports")
-                .font(.headline)
-                .padding([.horizontal, .top], 14)
-                .padding(.bottom, 8)
+            HStack {
+                Text("Stitched Videos")
+                    .font(.headline)
+                Spacer()
+                Button("Clear") { model.clearStitched() }
+                    .controlSize(.small)
+                    .help("Empty this list. The videos stay where they are.")
+                    .disabled(files.isEmpty && exports.allSatisfy(\.isActive))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    let searches = model.searchesToShow
-                    if let next = searches.first {
-                        SearchRow(clip: next, waiting: searches.count - 1)
+                VStack(spacing: 0) {
+                    ForEach(exports) { export in
+                        ExportItemRow(export: export, isNarrow: true)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
                         Divider()
                     }
-                    ForEach(model.exports.reversed()) { export in
-                        ExportRow(export: export)
-                        Divider()
+                    ForEach(files) { file in
+                        StitchedVideoRow(file: file)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
+                        if file.id != files.last?.id { Divider() }
                     }
                 }
             }
-            .frame(maxHeight: 320)
-            HStack {
-                Button("Show Log") {
-                    model.showsExports = false
-                    openWindow(id: "export-log")
-                }
-                Spacer()
-                if model.exports.contains(where: { !$0.isActive }) {
-                    Button("Clear Finished") { model.clearFinishedExports() }
-                }
-            }
-            .controlSize(.small)
-            .padding(10)
+            .frame(maxHeight: 340)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 400)
+        .onAppear {
+            Task { await model.loadDetails(of: files, into: \.recentVideos) }
+        }
+        .onDisappear { model.renaming = nil }
     }
 }
 
-struct ExportRow: View {
+struct StitchedVideoRow: View {
     @Environment(StitchModel.self) private var model
-    let export: Export
+    let file: RecentVideo
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: export.name)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if export.status == .running {
-                    ProgressView(value: export.progress)
-                        .controlSize(.small)
+        let url = file.url
+        let isSaved = model.justSaved?.file == url
+        ItemRow(actions: isSaved && model.hiddenRecord(for: url)?.isEmpty == false ? AnyView(CheckRedactionsButton(video: url).controlSize(.small)) : nil,
+                keepsButtons: true, buttons: [
+            RowButton(symbol: "doc.on.doc", label: "Copy") { model.copyReady([url]) },
+            RowButton(symbol: "folder", label: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) },
+        ]) {
+            ItemPicture(image: model.videoThumbnails[url], duration: file.duration)
+        } details: {
+            VStack(alignment: .leading, spacing: 3) {
+                if model.renaming?.file == url {
+                    RenameField()
                 }
-                Text(verbatim: export.statusText)
-                    .font(.caption)
-                    .foregroundStyle(failed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .monospacedDigit()
-                    .lineLimit(4)
-                    .textSelection(.enabled)
+                ItemText(title: model.renaming?.file == url ? nil : ItemText.title(of: url),
+                         detail: "\(ItemText.when(file.date)) · \(formatBytes(file.bytes))", badge: model.redactionBadge(for: url), isSaved: isSaved)
             }
-            Spacer(minLength: 8)
-            if export.isActive {
-                Button {
-                    model.cancel(export)
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help(export.status == .waiting ? "Cancel" : "Stop Saving")
-                .accessibilityLabel(export.status == .waiting ? "Cancel" : "Stop Saving")
-            } else if case .done = export.status {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([export.output])
-                } label: {
-                    Image(systemName: "magnifyingglass.circle.fill")
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Show in Finder")
-                .accessibilityLabel("Show in Finder")
+        } input: {
+            if model.renaming?.file != url {
+                LibraryFileInput(file: url, model: model, isAlone: true)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
-    private var failed: Bool {
-        if case .failed = export.status { true } else { false }
-    }
-}
-
-// The clip being searched for text, or next to be, and how many wait behind it. It has no Cancel, since a search
-// starts again by itself while its text is still in the list.
-struct SearchRow: View {
-    @Environment(StitchModel.self) private var model
-    let clip: Clip
-    let waiting: Int
-
-    var body: some View {
-        let search = model.textSearches[clip.url]
-        let busy = search?.isBusy == true
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: clip.name)
-                .fontWeight(.medium)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if busy, let search {
-                ProgressView(value: search.isPreparing ? nil : search.progress)
-                    .controlSize(.small)
-            }
-            Text(verbatim: status(search, busy: busy))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
-    private func status(_ search: TextSearch?, busy: Bool) -> String {
-        var parts: [String]
-        if let search, busy {
-            parts = search.isPreparing ? ["Getting text recognition ready, once, for about a minute"]
-                : ["Looking for text", "\(Int(search.progress * 100))%"]
-            if model.recording.isCapturing { parts.append("Slower while recording") }
-        } else {
-            // Only the save's own clips are searched ahead of this one.
-            let saveSearching = model.textSearches.values.contains(where: \.isBusy)
-            parts = [saveSearching ? "Waiting while the save looks for text" : "Waiting to look for text"]
-        }
-        if waiting > 0 { parts.append(waiting == 1 ? "1 more clip waiting" : "\(waiting) more clips waiting") }
-        return parts.joined(separator: " · ")
+        .contextMenu { LibraryMenu(files: [url]) }
     }
 }
 

@@ -18,6 +18,8 @@ struct SavedSession: Codable, Equatable {
     var drawnBoxes: [String: [DrawnBox]]? = nil
     // What each saved video hid, by its path.
     var hiddenRecords: [String: HiddenRecord]? = nil
+    // The videos the Stitch page's toolbar drops down, which Clear Session leaves.
+    var stitched: [URL]? = nil
 
     nonisolated(unsafe) static var defaultFile: URL? = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?

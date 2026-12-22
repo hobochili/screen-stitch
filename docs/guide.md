@@ -156,8 +156,8 @@ that, it shows its clips. **Title Cards** is in the header above them, and the *
 below that, is where you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
 first, then a note about what you just did, then the video being saved, then the [video you saved](#combining),
 then the folder being watched, and otherwise a summary of the session. A long error shows its first line, with **Details…** for the rest, and ⓧ puts it away. The
-toolbar at the top has **Back**, **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and **Exports** once
-you've combined something or while text is being searched for. Until you have a clip, **Watch for Recordings** is only in
+toolbar at the top has **Back**, **Record Microphone**, **Watch for Recordings** and **Add Videos…**, and
+**[Stitched Videos](#combining)** once you've combined something. Until you have a clip, **Watch for Recordings** is only in
 the File menu.
 
 ## Adding clips you already have
@@ -240,7 +240,7 @@ The switch at the top right of the sheet turns redaction off. That keeps your li
 grey, and the toolbar button goes back to its plain symbol. **Clear List…** at the bottom left removes every entry,
 after asking first.
 
-The search runs by itself in the background, one clip at a time, and **Exports** in the toolbar shows how far it has got. It takes about half a minute per minute of video, so
+The search runs by itself in the background, one clip at a time. It takes about half a minute per minute of video, so
 about 10 minutes for 20 minutes, and short clips are quick. It keeps going while you record, but slower, so it doesn't get in
 the recording's way. Screen Stitch remembers the places it found for each text, so it doesn't search a clip again for text it
 has already searched. A new piece of text is searched for in every clip. If a search missed something, right-click the
@@ -251,15 +251,15 @@ places", and "Looking for text to redact…" while it's being searched. The boxe
 text.
 
 When you click **Combine & Compress**, Screen Stitch waits for any search still running, then redacts the text and
-compresses. The video's row in the list shows each step, such as "Looking through clip 2 of 5", then "Redacting clip 2 of 5".
+compresses. **Stitched Videos** and the bottom bar show each step, such as "Looking through clip 2 of 5", then "Redacting clip 2 of 5".
 The search counts as the first part of the save.
 
 If a clip can't be searched, the bottom bar says why, then "Couldn't search “clip name”" once you dismiss that. Combining tries the search
 again first. If it still fails, combining stops and the message says to combine again. If the clip can never be read,
 for example because it's rotated, the message says to remove it from the list.
 
-Before you share the video, click **Check Redactions…** on its row in [the list](#the-list). It's also in the Edit menu,
-on the row's right-click menu, and beside **Saved** in the stitch's bottom bar. A sheet, nearly as big as the window,
+Before you share the video, click **Check Redactions…** under it in **Stitched Videos**, or on its row in
+[the list](#the-list). It's also in the Edit menu, on the video's right-click menu, and beside **Saved** in the stitch's bottom bar. A sheet, nearly as big as the window,
 shows the saved video and lists every spot where text was redacted, and every box you drew, each with a picture of its
 box. Click one, or
 use the arrows, and the video stops on the moment the text first shows, with that box outlined in yellow. Check the box
@@ -327,37 +327,43 @@ draw another box if it shows there. **Done** waits until following is finished.
 Choose a resolution and quality from the menu beside **Combine & Compress**, which shows the current choice, for
 example **1080p · Standard**. The defaults suit most videos, and
 [How it works](how-it-works.md#resolution-and-quality) explains the options. Screen Stitch remembers both for next time.
-Then click **Combine & Compress**. The list opens, with the video saving at the top. With only one clip, the button says
+Then click **Combine & Compress**. With only one clip, the button says
 **Compress**. While a video is saving, it says **Save Another**: it saves the list as it is now as another video,
 which starts once the ones ahead of it are done.
 
 Combining doesn't lock the window. Screen Stitch takes a snapshot of the list as it is now and saves the video in the
 background, so you can clear the session, record and combine again while it works. Videos are saved one at a time, in
-the order you started them. Each has a row at the top of the list, with what it's doing, for example "Combining and
-compressing · 40% · about 2 minutes left", and ⓧ to cancel it. The time left shows once the bar has been moving for half a
-minute. Canceling deletes the unfinished file. The stitch keeps its clips, and **Stitch** (⌘]) goes back to them. Its
-bottom bar shows the video being saved too, with **Cancel**.
+the order you started them.
 
-The video goes in the recordings folder, named for when you combined it (`Stitched 2026-12-22 at 10.41.12 AM.mp4`, or
-`Compressed …` for one clip). Right-click it in the list and choose **Rename…** to call it something else.
+**Stitched Videos**, the arrow in a circle in the stitch's toolbar, is where they go, like a browser's downloads. A ring
+around the arrow fills as a video saves. When it's done, the list drops down with the video at the top. Drag it into
+Mail, Messages, a form or any other app that takes files. It doesn't drop down while you type, record or have a sheet
+open, and if you're in another app, it waits until you come back.
 
-**Details** in the bottom bar (when the window is wide enough), or **Exports** in the toolbar, opens the **Exports** list: every video since you opened
-Screen Stitch, with what it's doing, a button to cancel it, and **Show in Finder** once it's saved. At the top, it shows
-the clip being searched for [text to redact](#redacting-text) and how many more clips wait. **Clear Finished**
-empties the finished ones. **Show Log** opens the **Export Log**, which is also in the Window menu. It lists what
-searches and exports did, with the time of each step, which helps when something is slow or fails. **Copy All** copies
-it and **Clear** empties it.
+- Click the button to open it any time. A video being saved shows what it's doing, for example "Combining and compressing ·
+  40% · about 2 minutes left", and ⓧ to cancel it, which deletes the unfinished file. The time left shows once the bar has
+  been moving for half a minute. If saving fails, its row says why.
+- A saved video has buttons to copy it and show it in the Finder, and **Check Redactions…** under the newest if it redacts
+  anything. Double-click it to open it, or right-click it for the same menu as in [the list](#the-list).
+- **Clear** empties it and leaves the files where they are. Until then, your videos stay there after you clear the session
+  or quit.
 
-If you clear the session before a video is done, the video is still saved and shows in the list, but it isn't added to the new
-session. A video being saved also keeps its clips in place. See [Removing clips](#removing-clips).
+The same videos show in [the list](#the-list) too. They go in the recordings folder, named for when you combined them
+(`Stitched 2026-12-22 at 10.41.12 AM.mp4`, or `Compressed …` for one clip). Right-click one and choose **Rename…** to call
+it something else.
+
+The bottom bar shows the video being saved too, with **Cancel**, and **Details** when the window is wide enough, which opens
+**Stitched Videos**. **Export Log** in the Window menu lists what searches and exports did, with the time of each step,
+which helps when something is slow or fails. **Copy All** copies it and **Clear** empties it.
+
+If you clear the session before a video is done, the video is still saved and shows in **Stitched Videos**, but it isn't part of
+the new session. A video being saved also keeps its clips in place. See [Removing clips](#removing-clips).
 
 Before it starts, Screen Stitch checks that every clip's file is still there. If one was moved, renamed or deleted, the
 bottom bar names it. Remove it from the list, or add it again from where it is now.
 
-When it's done, its row in [the list](#the-list) is highlighted and marked **Saved**. Drag it into Mail, Messages, a form
-or any other app that takes files. If you've gone back to the stitch, the bottom bar says **Saved** with the video's size
-compared with the clips. **Show** goes to it in the list, and **Check Redactions…** is there if it redacts anything. You
-can drag the line out too. The bar goes back to the session's summary once you change the list.
+When it's done, the bottom bar says **Saved** with the video's size compared with the clips, and **Check Redactions…** if it
+redacts anything. You can drag the line out too. The bar goes back to the session's summary once you change the list.
 
 > [!TIP]
 > With two or more clips that all have the same size and format, an arrow next to **Combine & Compress** offers
