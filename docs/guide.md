@@ -255,8 +255,9 @@ then **Redact More Text…**, add the text the way it appears, and combine again
 text, so it takes a while. If you add text after saving, the bottom bar says "“4242” isn't redacted in the saved video.
 Combine again to redact it."
 
-If some text wasn't found, the bottom bar says so beside **Saved**, with an orange warning, and **Check Redactions…** is
-there even when nothing was redacted. Play the video through to check the text really isn't in it before you share.
+If some text wasn't found, the bottom bar says so beside **Saved**, with an orange warning, for example "3 not found:
+9820, Smith, and Jones". A long list is cut short to fit, and pointing at it shows the whole list. **Check
+Redactions…** is there even when nothing was redacted. Play the video through to check the text really isn't in it before you share.
 
 - Type the text as it appears on screen. Capital letters don't matter.
 - Text that wraps onto a second line is found only one line at a time, so add each line as its own entry.
@@ -339,8 +340,8 @@ bottom bar names it. Remove it from the list, or add it again from where it is n
 When it's done, the bottom bar says **Saved** with the video's name and its size compared with the clips, and the video
 shows at the top of [the list](#the-list) (click **Back**), where you can drag it into Mail, Messages, a form or any
 other app that takes files, or right-click it for **Open**, **Show in Finder** and **Share…**. If it redacts anything, **Check Redactions…**
-is beside **Saved**, in blue until you've checked. You can drag the name out too. The bar goes back to the session's
-summary once you change the list.
+is beside **Saved**, in blue until you've checked. You can drag the line out too. In a narrow window the line leaves out
+the name. The bar goes back to the session's summary once you change the list.
 
 > [!TIP]
 > With two or more clips that all have the same size and format, an arrow next to **Combine & Compress…** offers

@@ -553,7 +553,7 @@ extension StitchModel {
         } else {
             status.detail = total == 1 ? "Found in 1 place" : "Found in \(total) places"
             if !missing.isEmpty {
-                status.detail! += " · \(missing.formatted(.list(type: .and))) not found"
+                status.detail! += " · \(Self.notFoundLine(missing))"
             }
         }
         if !missing.isEmpty {
@@ -616,6 +616,11 @@ extension StitchModel {
         }
         parts.append(count + boxes == 1 ? "Check it before you share." : "Check them before you share.")
         return parts.joined(separator: " ")
+    }
+
+    // "9820 not found", or "3 not found: 9820, Smith, and Jones", led by the count so a line cut short still says it.
+    static func notFoundLine(_ missing: [String]) -> String {
+        missing.count == 1 ? "\(missing[0]) not found" : "\(missing.count) not found: \(missing.formatted(.list(type: .and)))"
     }
 
     // Text the saved video was to redact but wasn't found in it.

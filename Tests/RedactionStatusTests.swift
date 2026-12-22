@@ -27,6 +27,12 @@ import Testing
         #expect(model.hidingLine == "Redacting 9611 and 9820 · Not found in this clip")
     }
 
+    // Led by the count, so the bottom bar can cut a long list short and still say how many weren't found.
+    @Test func textNotFoundIsCountedFirst() {
+        #expect(StitchModel.notFoundLine(["9820"]) == "9820 not found")
+        #expect(StitchModel.notFoundLine(["9820", "Smith", "Jones"]) == "3 not found: 9820, Smith, and Jones")
+    }
+
     @Test func turningRedactionOffClearsTheStatus() {
         let model = StitchModel()
         #expect(model.hidingStatus == nil)

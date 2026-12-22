@@ -96,15 +96,24 @@ struct StatusLine: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
-                    Text(verbatim: line)
-                        .foregroundStyle(status.warns ? .primary : .secondary)
-                        .lineLimit(1)
-                    if let note = status.note {
-                        Text(verbatim: "· \(note)")
-                            .foregroundStyle(.orange)
+                    // Short of room, the note goes, then the names the toolbar shows, then the rest is cut short, so the
+                    // buttons stay whole.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: line)
+                                .fixedSize()
+                            if let note = status.note {
+                                Text(verbatim: "· \(note)")
+                                    .foregroundStyle(.orange)
+                                    .fixedSize()
+                            }
+                        }
+                        Text(verbatim: line)
+                            .fixedSize()
+                        Text(verbatim: status.detail ?? line)
                             .lineLimit(1)
-                            .layoutPriority(1)
                     }
+                    .foregroundStyle(status.warns ? .primary : .secondary)
                     if status.warns {
                         Button("Redact Text…") { model.showsHideTextList = true }
                             .fixedSize()
@@ -245,7 +254,7 @@ struct CombineButton: View {
 }
 
 // The saved video the bar tells of: one just saved, or one that doesn't redact text checked since. Its file is at the
-// top of the list Back goes to, and its name here drags it too.
+// top of the list Back goes to, and dragging its line here takes it too.
 struct SavedVideoLine: View {
     @Environment(StitchModel.self) private var model
 
@@ -267,15 +276,16 @@ struct SavedVideoLine: View {
                     let missing = model.missingTexts(for: video)
                     Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(missing.isEmpty ? .green : .orange)
-                    HStack(spacing: 4) {
-                        Text(verbatim: "Saved \(video.lastPathComponent)")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .onDrag { NSItemProvider(contentsOf: video) ?? NSItemProvider() }
-                        Text(verbatim: missing.isEmpty ? "· \(formatBytes(outputBytes))\(Self.savings(outputBytes, inputBytes))"
-                            : "· \(missing.formatted(.list(type: .and))) \(missing.count == 1 ? "wasn't" : "weren't") found")
+                    let detail = missing.isEmpty ? "\(formatBytes(outputBytes))\(Self.savings(outputBytes, inputBytes))"
+                        : StitchModel.notFoundLine(missing)
+                    // Short of room, the name goes, then the rest is cut short, so it never pushes Combine out of the window.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: "Saved \(video.lastPathComponent) · \(detail)")
                             .fixedSize()
+                        Text(verbatim: "Saved · \(detail)")
+                            .lineLimit(1)
                     }
+                    .onDrag { NSItemProvider(contentsOf: video) ?? NSItemProvider() }
                     .foregroundStyle(.secondary)
                     .help([abbreviatedPath(video), model.hiddenSummary(for: video), model.missingNote(for: video)]
                         .compactMap { $0 }.joined(separator: "\n"))
