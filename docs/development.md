@@ -83,7 +83,8 @@ isn't installed.
 `--capture` runs the tests that record the real screen with ScreenCaptureKit. These need Screen Recording permission, so
 the runner is wrapped as an app signed like Screen Stitch and inherits the installed app's permission. That means you
 need the [signing certificate](#signing) and an installed Screen Stitch that's allowed to record. Test windows flash up
-while the tests run, so leave the Mac alone for about 10 seconds. Each test's clip is kept in `build/tests/capture`.
+while the tests run, so leave the Mac alone for about 10 seconds. Agents [ask first](../AGENTS.md#leave-the-mac-alone),
+every time. Each test's clip is kept in `build/tests/capture`.
 
 ## Timing the text search
 
@@ -102,7 +103,7 @@ well as the seconds.
 ## Checking the UI
 
 Agents working on Screen Stitch usually can't capture the screen, and the installed copy holds someone's real session.
-There are two safe ways to see a change.
+There are two ways to see a change, and both keep to [Leave the Mac alone](../AGENTS.md#leave-the-mac-alone).
 
 **Render it offscreen** for how it looks. Copy `Sources/*/*.swift` to a scratch folder, strip `@main` from
 `ScreenStitchApp.swift`, and build them once as a library:
@@ -118,9 +119,14 @@ That can take a few minutes. A render file with `@testable import SS` then build
   `StitchModel.hiddenTextDefaults` and `TextSearch.cacheFolder` to `nil`. Call
   `NSApp.setActivationPolicy(.prohibited)`. Remove the suite's `~/Library/Preferences/<suite>.plist` at the end.
 - For the whole window, toolbar and all, put the view in an `NSHostingController` with `sceneBridgingOptions =
-  [.toolbars, .title]`, make it a titled window's content view controller, order the window in far off screen with an
-  alpha of 0, and draw its frame view (`window.contentView?.superview`) with `cacheDisplay`. The title bar's material
-  comes out clear, so draw the picture over `windowBackgroundColor`.
+  [.toolbars, .title]`, make it a titled window's content view controller, and draw its frame view
+  (`window.contentView?.superview`) with `cacheDisplay`. The title bar's material comes out clear, so draw the picture
+  over `windowBackgroundColor`.
+- Don't order the window in. It draws the same without, and `onAppear` and `task` still run once the run loop turns.
+- If something only works in a window that's ordered in, subclass `NSWindow` to return the frame it's given from
+  `constrainFrameRect(_:to:)`, and set `ignoresMouseEvents`. Set the origin far off screen after creating the window,
+  since creating a titled one puts it on a display without calling the override. Use `orderBack(nil)`, then read its
+  bounds with `CGWindowListCopyWindowInfo`. They're empty for a moment. Order it out at once if they touch a display.
 - Prominent buttons draw grey unless the window is key. Subclass `NSWindow` to return true from `isKeyWindow` and
   `isMainWindow`, and set `.environment(\.controlActiveState, .key)`. The selected segment of a segmented picker still
   draws blank.
@@ -129,10 +135,11 @@ That can take a few minutes. A render file with `@testable import SS` then build
 - Clicks sent within the process don't route like real ones: SwiftUI's ancestor tap gestures fire too. Trust a render for
   looks and AppKit hit-testing, not for SwiftUI gestures.
 
-**Drive a trial copy** for real clicks and drags. Copy the built app, give the copy its own bundle ID (`plutil`, then
-`codesign --force --sign -`), and run it with `CFFIXED_USER_HOME` set to a scratch folder and `-useGlobalShortcuts NO`,
-so it never shares a session, defaults or shortcuts with the installed copy. Remove `~/Library/Preferences/<trial
-id>.plist` afterwards, since cfprefsd ignores the fake home.
+**Drive a trial copy** for real clicks and drags. It takes over the screen and the mouse, so ask first, every time. Copy
+the built app, give the copy its own bundle ID (`plutil`, then `codesign --force --sign -`), and run it with
+`CFFIXED_USER_HOME` set to a scratch folder and `-useGlobalShortcuts NO`, so it never shares a session, defaults or
+shortcuts with the installed copy. Remove `~/Library/Preferences/<trial id>.plist` afterwards, since cfprefsd ignores
+the fake home.
 
 Other apps' windows may cover the trial copy. Before posting a synthetic mouse event, raise its window with AppleScript,
 then check with `CGWindowListCopyWindowInfo` that the topmost window at every press and release point is the trial

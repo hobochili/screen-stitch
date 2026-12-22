@@ -4,8 +4,8 @@
 # and the Tools' own copy of Swift Testing.
 #
 # `./test.sh --capture` runs only the tests that record the screen. They need Screen Recording permission, so the runner
-# is wrapped as an app signed like Screen Stitch and inherits its permission. Windows flash up while they run; leave the
-# Mac alone for a few seconds.
+# is wrapped as an app signed like Screen Stitch and inherits its permission. Windows flash up while they run, so leave
+# the Mac alone for a few seconds. Agents ask the person using it before every run.
 set -euo pipefail
 cd "$(dirname "$0")"
 
