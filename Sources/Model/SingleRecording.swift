@@ -155,6 +155,7 @@ extension StitchModel {
                 }
                 return video
             }
+            refreshShownOriginals()
             await loadDetails(of: recentVideos, into: \.recentVideos)
         }
     }

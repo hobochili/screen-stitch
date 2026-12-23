@@ -44,8 +44,8 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   a stitched video goes back in **[Stitched Videos](#combining)** too. If another file has taken a name by then, yours
   stays in the Trash and a message says so. After you quit, use **Put Back** in the Finder's Trash.
 - Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…**, **Rename…** and **Move to Trash**,
-  a way to stitch the videos, **Check Redactions…** for a video that redacts something, and **Search Again** for a
-  recording that still has its [original](#original-recordings). A file outside the
+  a way to stitch the videos, **Check Redactions…** for a video that redacts something, and **Search Again**, **Show
+  Original in Finder** and **Copy Original** for a recording that still has its [original](#original-recordings). A file outside the
   recordings and screenshots folders, such as one saved before you changed the folder, also has **Remove from List**,
   which leaves the file where it is.
 - **Rename…** turns the row's name into a text field and renames the file. Press Return to finish, or Esc to leave it as it
@@ -53,6 +53,8 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   also a clip in the stitch can't be renamed.
 - A file Screen Stitch named reads as **Recording**, **Stitched Video**, **Compressed Video** or **Screenshot**, with when you made it, a screenshot's size in
   pixels, and how big it is. A video's length is on its picture. Point at a row for the file's name. A video that redacts text says what.
+- A recording that still has its [original](#original-recordings) gives both sizes and how long the original is kept:
+  "Compressed 6 MB · Original 48 MB, kept until Dec 30". In a narrow window, "Compressed" goes first, then how long.
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**. The microphone beside it turns your voice on or off for new recordings.
 - Each recording's [original](#original-recordings) is kept for a week after its MP4 is saved, or for good if you choose. If
@@ -68,13 +70,14 @@ in Finder**. If saving fails, the row says why until you dismiss it.
 
 ### Original recordings
 
-A recording's original is the `.mov` its MP4 was made from. It stays beside the MP4 in the recordings folder, and doesn't
-show in the list. **The original isn't redacted**, so share the MP4. A week after the MP4 is saved, Screen Stitch deletes
-the original, or does so the next time you open it. One that's in the stitch, or in a video being saved, waits until it
-isn't.
+A recording's original is the `.mov` its MP4 was made from. It stays beside the MP4 in the recordings folder. In the list
+it has no row of its own: the recording's row gives its size and how long it's kept. **The original isn't redacted**, so
+share the MP4, which is what dragging, **Copy**, **Share…** and Quick Look use. A week after the MP4 is saved, Screen
+Stitch deletes the original, or does so the next time you open it. One that's in the stitch, or in a video being saved,
+waits until it isn't, and its row says **kept while in use**.
 
 To keep originals, turn on **Keep original recordings for good** in Settings. Any whose MP4 is saved, or whose week ends,
-while it's on is never deleted, even if you turn it off later.
+while it's on is never deleted, even if you turn it off later. Their recordings' rows say **kept for good**.
 
 While a recording has its original:
 
@@ -85,10 +88,14 @@ While a recording has its original:
 - **Stitch** uses the original, so text you've added since is covered too. The stitch covers only what's checked in Redact
   Text when you combine. If something the recording covers isn't checked when you stitch it, the MP4 goes in instead,
   boxes and all.
+- **Show Original in Finder** and **Copy Original**, in the right-click menu, are for the original itself. If the
+  recording was to redact anything, the second reads **Copy Unredacted Original**. With several files selected, both act
+  on the ones that have an original and say how many, as in **Copy 2 Unredacted Originals**, which it says if even one of
+  them is unredacted.
 - **Move to Trash** takes the original too. Moving the MP4 to the Trash in the Finder doesn't.
 
 Screen Stitch deletes only originals it recorded and kept for the week. If you rename, move or change one, it's yours:
-it's never deleted, and **Search Again** and **Stitch** no longer use it.
+it's never deleted, the recording's row and menu no longer offer it, and **Search Again** and **Stitch** no longer use it.
 
 ## Recording
 

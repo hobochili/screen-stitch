@@ -235,6 +235,7 @@ extension StitchModel {
         let moved = { (url: URL) in url == file ? new : url }
         videoThumbnails[new] = videoThumbnails.removeValue(forKey: file)
         hiddenRecords[new] = hiddenRecords.removeValue(forKey: file)
+        shownOriginals[new] = shownOriginals.removeValue(forKey: file)
         checkedVideos = Set(checkedVideos.map(moved))
         librarySelection = Set(librarySelection.map(moved))
         quickLookFiles = quickLookFiles?.map(moved)

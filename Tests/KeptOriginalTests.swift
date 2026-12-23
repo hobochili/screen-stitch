@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 
 // The recordings kept for a week after their MP4s are saved: above all, what must never be deleted.
@@ -290,6 +290,141 @@ import Testing
         model.clearSession(.moveEverything)
         #expect(!exists(original) && !exists(video) && exists(other.original) && exists(other.video))
         #expect(model.notice == "Moved 1 file to the Trash.")
+    }
+
+    // MARK: What the list says
+
+    private func sized(_ original: URL, _ video: URL, end: Date?) throws -> KeptOriginal {
+        for (file, bytes) in [(original, 48_000_000), (video, 6_000_000)] {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.truncate(atOffset: UInt64(bytes))
+            try handle.close()
+        }
+        return KeptOriginal(file: original, stamp: try #require(FileStamp(of: original)), video: try #require(FileStamp(of: video)),
+                            texts: [], saved: Date(), deleteAfter: end)
+    }
+
+    @Test func aRowGivesBothSizesAndHowLongTheOriginalIsKept() throws {
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!, end = noon.addingTimeInterval(3 * 3600)
+        let original = try sized(file("take.mov"), file("take.mp4"), end: end)
+        let line = { (forGood: Bool, now: Date) in original.sizes(video: 6_000_000, forGood: forGood, now: now)[0] }
+        let day = end.formatted(.dateTime.month(.abbreviated).day()), time = end.formatted(date: .omitted, time: .shortened)
+        #expect(line(false, noon.addingTimeInterval(-5 * 24 * 3600)) == "Compressed 6 MB · Original 48 MB, kept until \(day)")
+        #expect(line(false, noon) == "Compressed 6 MB · Original 48 MB, kept until \(time)")
+        // Past its week it's only there because something still needs it, so no date that has gone by.
+        #expect(line(false, end) == "Compressed 6 MB · Original 48 MB, kept while in use")
+        // With the setting on, no week's end deletes it.
+        #expect(line(true, noon) == "Compressed 6 MB · Original 48 MB, kept for good")
+        #expect(try sized(file("b.mov"), file("b.mp4"), end: nil).sizes(video: 6_000_000, forGood: false)
+            == ["Compressed 6 MB · Original 48 MB, kept for good", "6 MB · Original 48 MB, kept for good", "6 MB · Original 48 MB"])
+    }
+
+    private func list() async {
+        model.refreshRecentVideos()
+        let refresh = model.shownOriginalRefreshes
+        await settle { model.shownOriginalRefreshes > refresh }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    @Test func rowsTellOnlyOfOriginalsStillAsTheyWere() async throws {
+        let names = ["there", "gone", "moved", "changed"]
+        let kept = try Dictionary(uniqueKeysWithValues: names.map { ($0, try keep($0)) })
+        let plain = try file("plain.mp4")
+        await list()
+        #expect(Set(model.shownOriginals.keys) == Set(kept.values.map(\.video)) && model.shownOriginals[plain] == nil)
+        try FileManager.default.removeItem(at: kept["gone"]!.original)
+        try FileManager.default.moveItem(at: kept["moved"]!.original, to: folder.file("elsewhere.mov"))
+        try Data("edited since".utf8).write(to: kept["changed"]!.original)
+        await list()
+        #expect(model.shownOriginals.mapValues(\.file) == [kept["there"]!.video: kept["there"]!.original])
+        #expect(model.originalsToOffer(for: names.map { kept[$0]!.video } + [plain]).originals.map(\.file) == [kept["there"]!.original])
+
+        // Once its week is over, the row changes with no other refresh.
+        model.deleteOldOriginals(now: later)
+        await settle { model.shownOriginals.isEmpty }
+        #expect(model.shownOriginals.isEmpty && model.originalsToOffer(for: [kept["there"]!.video]).originals.isEmpty)
+    }
+
+    @Test func aRenamedRowStillTellsOfItsOriginal() async throws {
+        let (original, video) = try keep("take")
+        await list()
+        model.renaming = Renaming(file: video, name: "Checkout bug")
+        model.finishRenaming()
+        let renamed = folder.file("Checkout bug.mp4").standardizedFileURL
+        #expect(model.shownOriginals.mapValues(\.file) == [renamed: original])
+        await list()
+        #expect(model.shownOriginals.mapValues(\.file) == [renamed: original])
+    }
+
+    // It runs as each week ends, so no row outlasts its date.
+    @Test func theNextCheckIsWhenAWeekEnds() throws {
+        let now = Date()
+        #expect(model.untilNextOriginalEnds(now: now) == 3600)
+        for (name, end) in [("soon", 600.0), ("over", -60), ("next week", 500_000)] {
+            model.originals.append(try sized(file("\(name).mov"), file("\(name).mp4"), end: now.addingTimeInterval(end)))
+        }
+        #expect(abs(model.untilNextOriginalEnds(now: now) - 600) < 0.001)
+        #expect(model.untilNextOriginalEnds(now: now.addingTimeInterval(700)) == 3600)
+    }
+
+    // MARK: The menu's originals
+
+    @Test func anOriginalThatShowsWhatItsVideoCoversIsNamedUnredacted() throws {
+        let plain = try keep("plain"), covered = try keep("covered", texts: ["9611"]), missed = try keep("missed")
+        // Its text wasn't found, so the row warns and the original isn't redacted either.
+        model.hiddenRecords = [missed.video: HiddenRecord(texts: ["Smith"], places: [])]
+        #expect(!model.originalsToOffer(for: [plain.video]).isUnredacted)
+        #expect(model.originalsToOffer(for: [missed.video]).isUnredacted)
+        // Even after a cleared session has forgotten what the video redacts.
+        #expect(model.hiddenRecord(for: covered.video) == nil && model.originalsToOffer(for: [covered.video]).isUnredacted)
+        // One is enough among several, wherever it is.
+        for files in [[plain.video, covered.video], [covered.video, plain.video]] {
+            let offer = model.originalsToOffer(for: files)
+            #expect(offer.originals.count == 2 && offer.isUnredacted)
+        }
+        // A redacted video with no original of its own doesn't rename another's.
+        let other = try file("other.mp4")
+        model.hiddenRecords[other] = HiddenRecord(texts: ["9611"], places: [])
+        #expect(!model.originalsToOffer(for: [plain.video, other]).isUnredacted)
+    }
+
+    @Test func theMenuCountsOriginalsWhenSeveralFilesArePicked() {
+        #expect(StitchModel.showOriginalsTitle(1, of: 1) == "Show Original in Finder")
+        #expect(StitchModel.showOriginalsTitle(1, of: 3) == "Show 1 Original in Finder")
+        #expect(StitchModel.showOriginalsTitle(2, of: 3) == "Show 2 Originals in Finder")
+        #expect(StitchModel.copyOriginalsTitle(1, of: 1, isUnredacted: false) == "Copy Original")
+        #expect(StitchModel.copyOriginalsTitle(1, of: 1, isUnredacted: true) == "Copy Unredacted Original")
+        #expect(StitchModel.copyOriginalsTitle(1, of: 3, isUnredacted: true) == "Copy 1 Unredacted Original")
+        #expect(StitchModel.copyOriginalsTitle(2, of: 3, isUnredacted: false) == "Copy 2 Originals")
+        #expect(StitchModel.copyOriginalsTitle(3, of: 3, isUnredacted: true) == "Copy 3 Unredacted Originals")
+    }
+
+    @Test func onlyCopyOriginalTakesTheOriginal() throws {
+        let a = try keep("a"), b = try keep("b", texts: ["9611"])
+        let pasteboard = NSPasteboard(name: .init("screen-stitch-tests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let copied = { (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])?.map(\.standardizedFileURL) }
+        model.recentVideos = StitchModel.videos(in: folder.url, screenshots: model.screenshotsFolder)
+        model.librarySelection = [a.video, b.video]
+        // Copy, a drag and Quick Look all take the MP4s.
+        model.copyReady(model.libraryTargets(a.video), to: pasteboard)
+        #expect(copied().map(Set.init) == [a.video, b.video])
+        #expect(Set(model.libraryToDrag(a.video)) == [a.video, b.video])
+        model.showQuickLookPanel = {}
+        model.previewLibrary(a.video)
+        #expect(Set(model.quickLookItems) == [a.video, b.video])
+
+        let offered = model.originalsToOffer(for: [a.video, b.video]).originals
+        model.copyOriginals(offered, to: pasteboard)
+        #expect(copied() == [a.original, b.original] && model.warning == nil)
+        // One that goes while the menu is open isn't copied, and with none left the clipboard stays as it was.
+        try FileManager.default.removeItem(at: a.original)
+        model.copyOriginals(offered, to: pasteboard)
+        #expect(copied() == [b.original])
+        #expect(model.warning == "Couldn't find 1 of the 2 originals. They may have been moved, changed or deleted.")
+        model.copyOriginals([offered[0]], to: pasteboard)
+        #expect(copied() == [b.original])
+        #expect(model.warning == "Couldn't find the original. It may have been moved, changed or deleted.")
     }
 
     // MARK: Stitch and Search Again

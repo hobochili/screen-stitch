@@ -19,8 +19,12 @@ struct SingleRecordingView: View {
         }
         .overlay(alignment: .bottom) { TrashedNotice() }
         .animation(.snappy, value: model.justTrashed == nil)
-        .onAppear { model.refreshRecentVideos() }
+        .onAppear {
+            model.deleteOldOriginals()
+            model.refreshRecentVideos()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.deleteOldOriginals()
             model.refreshReady()
             model.refreshRecentVideos()
         }
@@ -173,7 +177,8 @@ struct LibraryMenu: View {
             if files.count == 1, let file = files.first, model.hiddenRecord(for: file)?.isEmpty == false {
                 Button("Check Redactions…") { model.checkHiddenText(in: file) }
             }
-            if files.contains(where: { model.keptOriginal(of: $0) != nil }) {
+            let (originals, isUnredacted) = model.originalsToOffer(for: files)
+            if !originals.isEmpty {
                 let recordings = files.filter(model.canSearchAgain)
                 Button("Search Again") { model.searchAgain(in: recordings) }
                     .disabled(recordings.isEmpty)
@@ -182,6 +187,13 @@ struct LibraryMenu: View {
             if model.page == .library, model.tools != nil, !videos.isEmpty {
                 Button(model.stitchTitle(for: videos)) { model.stitchFromList(videos) }
                     .disabled(model.recording.isRecording)
+            }
+            if !originals.isEmpty {
+                Divider()
+                Button(StitchModel.showOriginalsTitle(originals.count, of: files.count)) { model.showOriginals(originals) }
+                Button(StitchModel.copyOriginalsTitle(originals.count, of: files.count, isUnredacted: isUnredacted)) {
+                    model.copyOriginals(originals)
+                }
             }
             Divider()
             if files.count == 1, let file = files.first {
@@ -225,7 +237,7 @@ struct LibraryFileRow: View {
     }
 
     @ViewBuilder private func row(isSaved: Bool) -> some View {
-        let url = file.url
+        let url = file.url, details = details
         let buttons = [
             RowButton(symbol: "eye", label: "Quick Look") { model.previewLibrary(url) },
             RowButton(symbol: "doc.on.doc", label: "Copy") { model.copyReady(model.libraryTargets(url)) },
@@ -238,13 +250,15 @@ struct LibraryFileRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     RenameField()
                         .frame(maxWidth: 320)
-                    ItemText(title: nil, detail: detail, badge: model.redactionBadge(for: url), isSaved: isSaved)
+                    ItemText(title: nil, detail: details[0], shorterDetails: Array(details.dropFirst()),
+                             badge: model.redactionBadge(for: url), isSaved: isSaved)
                 }
             } input: {
                 EmptyView()
             }
         } else {
-            ItemRow(title: ItemText.title(of: url), detail: detail, badge: model.redactionBadge(for: url), isSaved: isSaved,
+            ItemRow(title: ItemText.title(of: url), detail: details[0], shorterDetails: Array(details.dropFirst()),
+                    badge: model.redactionBadge(for: url), isSaved: isSaved,
                     actions: isSaved ? AnyView(SavedActions(file: url)) : nil, buttons: buttons) {
                 picture
             } input: {
@@ -258,11 +272,12 @@ struct LibraryFileRow: View {
     }
 
     // "9:30 AM · 2880×1800 · 388 KB" for a screenshot today, "Yesterday at 4:52 PM · 2.9 MB" for an earlier video, whose
-    // length is on its picture.
-    private var detail: String {
+    // length is on its picture. A recording that has its original gives both sizes, and shorter ways to say so.
+    private var details: [String] {
         let size = file.isScreenshot ? file.pixels.map { "\(Int($0.width))×\(Int($0.height))" } : nil
         let count = model.justSaved.flatMap { $0.file == file.url && $0.clipCount > 1 ? "\($0.clipCount) clips" : nil }
-        return ([ItemText.when(file.date), size, count, formatBytes(file.bytes)] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        let sizes = model.shownOriginals[file.url]?.sizes(video: file.bytes, forGood: model.keepsOriginals) ?? [formatBytes(file.bytes)]
+        return sizes.map { ([ItemText.when(file.date), size, count, $0] as [String?]).compactMap { $0 }.joined(separator: " · ") }
     }
 }
 

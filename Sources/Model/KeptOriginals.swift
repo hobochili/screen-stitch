@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // What a file was when it was written down, so another that has taken its name since is never taken for it.
 struct FileStamp: Codable, Equatable {
@@ -40,6 +40,22 @@ struct KeptOriginal: Codable, Equatable {
     var deleteAfter: Date?
 
     var isThere: Bool { FileStamp(of: file) == stamp }
+
+    // A video's size and its original's, as its row says them, then shorter ways for when there's no room. "Compressed"
+    // goes first, since the sizes nearly say it, then how long the original is kept.
+    func sizes(video: Int64, forGood: Bool, now: Date = Date()) -> [String] {
+        let small = formatBytes(video), large = "Original \(formatBytes(stamp.bytes))", kept = kept(forGood: forGood, now: now)
+        return ["Compressed \(small) · \(large), \(kept)", "\(small) · \(large), \(kept)", "\(small) · \(large)"]
+    }
+
+    // "kept until Dec 30", or "kept until 3:40 PM" on its last day.
+    private func kept(forGood: Bool, now: Date) -> String {
+        guard !forGood, let deleteAfter else { return "kept for good" }
+        guard deleteAfter > now else { return "kept while in use" }
+        let isToday = Calendar.current.isDate(deleteAfter, inSameDayAs: now)
+        return "kept until " + (isToday ? deleteAfter.formatted(date: .omitted, time: .shortened)
+            : deleteAfter.formatted(.dateTime.month(.abbreviated).day()))
+    }
 }
 
 extension StitchModel {
@@ -52,6 +68,7 @@ extension StitchModel {
         guard let originalsFile, let data = try? Data(contentsOf: originalsFile),
               let saved = try? JSONDecoder().decode([KeptOriginal].self, from: data) else { return }
         originals = saved
+        refreshShownOriginals()
     }
 
     private func saveOriginals() {
@@ -81,12 +98,33 @@ extension StitchModel {
         originals.append(KeptOriginal(file: recording, stamp: stamp, video: video, texts: export.texts.filter { !missing.contains($0) },
                                       saved: now, deleteAfter: forGood ? nil : now.addingTimeInterval(KeptOriginal.week)))
         saveOriginals()
+        refreshShownOriginals()
         log("Kept the original “\(recording.lastPathComponent)”\(forGood ? "" : " for a week")")
     }
 
     private func original(of video: URL) -> KeptOriginal? {
+        Self.original(of: video, in: originals)
+    }
+
+    private nonisolated static func original(of video: URL, in originals: [KeptOriginal]) -> KeptOriginal? {
         guard !originals.isEmpty, let stamp = FileStamp(of: video) else { return nil }
         return originals.first { $0.video.isSameFile(as: stamp) && $0.isThere }
+    }
+
+    // Finds the listed videos' originals, for the rows to say. It runs when the list is read again or an original is
+    // kept or deleted, so drawing a row never reads the disk.
+    func refreshShownOriginals() {
+        shownOriginalRefreshes += 1
+        let refresh = shownOriginalRefreshes, originals = originals
+        let videos = library.filter { !$0.isScreenshot }.map(\.url)
+        Task {
+            let found = await Task.detached {
+                Dictionary(videos.compactMap { video in Self.original(of: video, in: originals).map { (video, $0) } },
+                           uniquingKeysWith: { first, _ in first })
+            }.value
+            guard refresh == shownOriginalRefreshes, found != shownOriginals else { return }
+            shownOriginals = found
+        }
     }
 
     // The recording a video in the list was made from, while it's still there.
@@ -94,12 +132,18 @@ extension StitchModel {
         original(of: video)?.file
     }
 
-    // At launch once the session is back, then every hour, since the app can stay open for days.
+    // At launch once the session is back, then as each week ends, and every hour for any that were in use.
     func startDeletingOldOriginals() {
         deleteOldOriginals()
-        originalsTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.deleteOldOriginals() }
+        originalsTimer?.invalidate()
+        originalsTimer = Timer.scheduledTimer(withTimeInterval: untilNextOriginalEnds(), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startDeletingOldOriginals() }
         }
+    }
+
+    func untilNextOriginalEnds(now: Date = Date()) -> TimeInterval {
+        let next = originals.compactMap(\.deleteAfter).filter { $0 > now }.min()
+        return min(max(next?.timeIntervalSince(now) ?? 3600, 1), 3600)
     }
 
     // An original still in use when its week ends goes the first time this finds it free.
@@ -129,6 +173,7 @@ extension StitchModel {
         guard left != originals else { return }
         originals = left
         saveOriginals()
+        refreshShownOriginals()
     }
 
     // The saved session's clips count too, since without FFmpeg they aren't brought back.
@@ -138,6 +183,45 @@ extension StitchModel {
     }
 
     // MARK: Using them
+
+    // The originals of the files a menu is for, read from the disk as it opens, and whether any goes with a video that
+    // was to redact something. The original's own record says so too, since a cleared session forgets.
+    func originalsToOffer(for files: [URL]) -> (originals: [KeptOriginal], isUnredacted: Bool) {
+        let found = files.compactMap { file in original(of: file).map { (file: file, original: $0) } }
+        return (found.map(\.original), found.contains { !$0.original.texts.isEmpty || hiddenRecord(for: $0.file)?.isEmpty == false })
+    }
+
+    // Counted when several files are picked, since not all of them may have one.
+    static func showOriginalsTitle(_ count: Int, of files: Int) -> String {
+        files == 1 ? "Show Original in Finder" : count == 1 ? "Show 1 Original in Finder" : "Show \(count) Originals in Finder"
+    }
+
+    static func copyOriginalsTitle(_ count: Int, of files: Int, isUnredacted: Bool) -> String {
+        let name = (isUnredacted ? "Unredacted " : "") + (count == 1 ? "Original" : "Originals")
+        return files == 1 ? "Copy \(name)" : "Copy \(count) \(name)"
+    }
+
+    func showOriginals(_ originals: [KeptOriginal]) {
+        let files = stillThere(originals)
+        if !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files) }
+    }
+
+    func copyOriginals(_ originals: [KeptOriginal], to pasteboard: NSPasteboard = .general) {
+        let files = stillThere(originals)
+        if !files.isEmpty { copyReady(files, to: pasteboard) }
+    }
+
+    // One can go while the menu is open.
+    private func stillThere(_ originals: [KeptOriginal]) -> [URL] {
+        let files = originals.filter(\.isThere).map(\.file)
+        if files.count < originals.count {
+            warning = originals.count == 1 ? "Couldn't find the original. It may have been moved, changed or deleted."
+                : "Couldn't find \(originals.count - files.count) of the \(originals.count) originals. "
+                    + "They may have been moved, changed or deleted."
+            refreshShownOriginals()
+        }
+        return files
+    }
 
     // Stitches videos from the list from their originals. A video whose text Redact Text no longer covers goes in as it
     // is, with its boxes, since its original would show that text.

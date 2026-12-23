@@ -72,6 +72,9 @@ struct ItemRow<Picture: View, Details: View, Input: View>: View {
 struct RowButtons: View {
     let buttons: [RowButton]
 
+    // How much of a row's end the bar covers on hover.
+    static func barWidth(_ count: Int) -> CGFloat { CGFloat(count) * 32 + 4 }
+
     var body: some View {
         HStack(spacing: 2) {
             ForEach(buttons) { button in
@@ -130,15 +133,17 @@ struct HoverButtons: ViewModifier {
 }
 
 extension ItemRow where Details == ItemText {
-    init(number: String? = nil, title: String, detail: String? = nil, badge: ItemBadge? = nil, progress: Double? = nil,
-         isSaved: Bool = false, isNarrow: Bool = false, actions: AnyView? = nil, keepsButtons: Bool = false, buttons: [RowButton],
+    init(number: String? = nil, title: String, detail: String? = nil, shorterDetails: [String] = [],
+         badge: ItemBadge? = nil, progress: Double? = nil, isSaved: Bool = false, isNarrow: Bool = false,
+         actions: AnyView? = nil, keepsButtons: Bool = false, buttons: [RowButton],
          @ViewBuilder picture: () -> Picture, @ViewBuilder input: () -> Input) {
         self.number = number
         self.actions = actions
         self.keepsButtons = keepsButtons
         self.buttons = buttons
         self.picture = picture()
-        details = ItemText(title: title, detail: detail, badge: badge, progress: progress, isSaved: isSaved, isNarrow: isNarrow)
+        details = ItemText(title: title, detail: detail, shorterDetails: shorterDetails, badge: badge, progress: progress,
+                           isSaved: isSaved, isNarrow: isNarrow)
         self.input = input()
     }
 }
@@ -148,6 +153,8 @@ struct ItemText: View {
     // Nil while a field to rename the file takes its place.
     let title: String?
     var detail: String?
+    // Said instead where the detail doesn't fit clear of the row's three buttons, longest first.
+    var shorterDetails: [String] = []
     var badge: ItemBadge?
     var progress: Double?
     // Marks the video saved last.
@@ -196,11 +203,13 @@ struct ItemText: View {
                             .frame(width: 140)
                     }
                     if let detail {
-                        Text(verbatim: detail)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
+                        ViewThatFits(in: .horizontal) {
+                            ForEach([detail] + shorterDetails, id: \.self) { Text(verbatim: $0).lineLimit(1) }
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .padding(.trailing, shorterDetails.isEmpty ? 0 : RowButtons.barWidth(3))
                     }
                 }
             }

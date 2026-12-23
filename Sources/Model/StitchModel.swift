@@ -276,6 +276,9 @@ final class StitchModel {
     @ObservationIgnored var originalsTimer: Timer?
     // Recordings read before their export is in the queue.
     @ObservationIgnored var originalsBeingRead: Set<URL> = []
+    // The originals the list's rows tell of, by video.
+    var shownOriginals: [URL: KeptOriginal] = [:]
+    @ObservationIgnored var shownOriginalRefreshes = 0
     // The newest export of a recording made from the list, shown at its top.
     var singleExport: Export?
     var recentVideos: [RecentVideo] = []
