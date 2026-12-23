@@ -256,13 +256,18 @@ final class StitchModel {
             if page == .library { refreshRecentVideos() }
         }
     }
-    // The window opens on everything made. The stitch keeps its clips while the list shows.
-    enum Page {
+    // The list of everything made, or the stitch, which keeps its clips while the list shows.
+    enum Page: String {
         case library
         case stitch
     }
 
-    var page = Page.library
+    // Where the page is remembered. Tests keep theirs to themselves.
+    nonisolated(unsafe) static var pageDefaults: UserDefaults? = .standard
+    // Read before the window draws, so the list doesn't flash up before the stitch.
+    var page = StitchModel.pageDefaults?.string(forKey: "page").flatMap { Page(rawValue: $0) } ?? .library {
+        didSet { StitchModel.pageDefaults?.set(page.rawValue, forKey: "page") }
+    }
     var keepsOriginals = StitchModel.defaults.bool(forKey: "keepsOriginals") {
         didSet { StitchModel.defaults.set(keepsOriginals, forKey: "keepsOriginals") }
     }

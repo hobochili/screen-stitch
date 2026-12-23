@@ -5,9 +5,11 @@
 [Title cards](#title-cards) · [Redacting text](#redacting-text) · [Combining](#combining) ·
 [Starting over](#starting-over) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
 
-Screen Stitch opens on [the list](#the-list) of everything you've made, newest first. Each recording is compressed to a
-small MP4 as soon as you stop, and each screenshot you keep shows there too, ready to drag into a form or a message. To
-make one video from several takes, click **Stitch** in the toolbar (see [Stitching](#stitching)).
+The first time you open Screen Stitch, it shows [the list](#the-list) of everything you've made, newest first. After
+that, it opens on the list or the [stitch](#stitching), whichever was showing when it last closed. From the list, each
+recording is compressed to a small MP4 as soon as you stop, and each screenshot you keep shows there too, ready to drag
+into a form or a message. To make one video from several takes, click **Stitch** in the toolbar (see
+[Stitching](#stitching)).
 
 **Redact Text**, at the right end of the toolbar, covers the text you choose in everything you save. While it's on,
 the button names that text in color (see [Redacting text](#redacting-text)). Once a newer build is installed,
@@ -15,7 +17,7 @@ the button names that text in color (see [Redacting text](#redacting-text)). Onc
 
 ## The list
 
-The window opens on everything you've made, newest first, under **Today** and **Earlier**: your recordings, the videos
+The list has everything you've made, newest first, under **Today** and **Earlier**: your recordings, the videos
 you've [stitched](#stitching) together, and your screenshots. It shows the newest MP4s in the recordings folder and PNGs
 in the screenshots folder, and anything else you saved this session, wherever it is.
 
@@ -176,10 +178,10 @@ three. Turn off **Use from any app** to disable them and the Esc that cancels th
 
 ## Stitching
 
-Click **Stitch** in the toolbar of the list, or press ⌘], to open the stitch: the clips you record or add there, in
-the order they'll play. **Back** (⌘[) at the top left goes back to the list, and the stitch keeps its clips for when
-you come back, even after you quit. Neither works while you record, since where the recording goes on **Stop** follows
-what's showing.
+Click **Stitch** in the toolbar of the list, or press ⌘], to open the stitch: the clips you record or add there, in the
+order they'll play. **Back** (⌘[) at the top left goes back to the list, and the stitch keeps its clips for when you
+come back, even after you quit. If the stitch is showing when you quit, Screen Stitch opens on it next time, even with
+no clips. Neither button works while you record, since where the recording goes on **Stop** follows what's showing.
 
 A **session** is the stitch's clips plus the videos and screenshots you save while you work on it. Record or add clips,
 put them in order, then combine them. Everything you save shows in [the list](#the-list). When you're done, click

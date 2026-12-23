@@ -25,6 +25,7 @@ enum TestRunner {
                                  forKey: "screenshotsFolder")
         SavedSession.defaultFile = nil
         StitchModel.hiddenTextDefaults = nil
+        StitchModel.pageDefaults = nil
         TextSearch.cacheFolder = nil
         atexit {
             UserDefaults.standard.removePersistentDomain(forName: testDomain)

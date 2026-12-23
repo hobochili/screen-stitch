@@ -116,7 +116,7 @@ swiftc -swift-version 5 -parse-as-library -target arm64-apple-macos15.0 -enable-
 That can take a few minutes. A render file with `@testable import SS` then builds in seconds. In it:
 
 - Isolate the model before making one: give `StitchModel.defaults` its own suite, and set `SavedSession.defaultFile`,
-  `StitchModel.hiddenTextDefaults` and `TextSearch.cacheFolder` to `nil`. Call
+  `StitchModel.hiddenTextDefaults`, `StitchModel.pageDefaults` and `TextSearch.cacheFolder` to `nil`. Call
   `NSApp.setActivationPolicy(.prohibited)`. Remove the suite's `~/Library/Preferences/<suite>.plist` at the end.
 - For the whole window, toolbar and all, put the view in an `NSHostingController` with `sceneBridgingOptions =
   [.toolbars, .title]`, make it a titled window's content view controller, and draw its frame view

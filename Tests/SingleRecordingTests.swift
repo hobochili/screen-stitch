@@ -268,10 +268,6 @@ import Testing
         #expect(model.exports.isEmpty && model.singleExport == nil)
     }
 
-    @Test func theWindowOpensOnTheList() {
-        #expect(StitchModel().page == .library)
-    }
-
     @Test func videosDroppedOnTheListGoToTheStitch() throws {
         let video = folder.file("take.mov")
         try Data("take".utf8).write(to: video)

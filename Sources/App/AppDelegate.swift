@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.updateGlobalShortcuts()
         model.startLookingForUpdates()
         model.loadOriginals()
+        // The list reads the saved videos when it shows. On the stitch, Stitched Videos needs their lengths too.
+        if model.page == .stitch { model.refreshRecentVideos() }
         let restoring = model.restoreSession()
         Task { [model] in
             await restoring?.value
