@@ -94,7 +94,7 @@ extension StitchModel {
             if self?.justSaved?.file == file { self?.showsSavedNotice = false }
         }
         if !library.contains(where: { $0.url == file }) {
-            recentVideos.insert(RecentVideo(url: file, date: Date(), bytes: bytes, duration: export.duration), at: 0)
+            recentVideos.insert(RecentVideo(url: file, date: Date(), bytes: bytes, duration: export.duration, stamp: FileStamp(of: file)), at: 0)
         }
         // The saving row's picture, until the video's own, with its boxes, is read.
         videoThumbnails[file] = export.picture

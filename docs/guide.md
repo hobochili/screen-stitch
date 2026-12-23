@@ -194,7 +194,8 @@ A **session** is the stitch's clips plus the videos and screenshots you save whi
 put them in order, then combine them. Everything you save shows in [the list](#the-list). When you're done, click
 **Clear Session** to start the next one (see [Starting over](#starting-over)).
 
-Before you have any clips, the stitch shows a big red **Record Screen** button, with **Add Videos…** below it. After
+Before you have any clips, the stitch shows a big red **Record Screen** button, with **Add Videos…** below it, and
+**[Add 3 Recordings from Today](#adding-clips-you-already-have)** beside that if you've recorded from the list today. After
 that, it shows its clips. **Title Cards** is in the header above them, and the **⋯** beside it has **Sort by Date** and
 **Clear Session**. **Record Again** is just below the clips, with **Take Screenshot** on the right. The bottom bar,
 below that, is where you choose the resolution and quality and combine the clips. Its status line shows one message at a time: an error
@@ -207,6 +208,11 @@ the File menu.
 ## Adding clips you already have
 
 - Select videos in [the list](#the-list) and click **Stitch 3 Videos** in the toolbar.
+- Before the stitch has any clips, click **Add 3 Recordings from Today** to add what you've recorded from the list
+  today, in the order you recorded it. It counts the recordings still in the list that you haven't used in a video saved
+  from the stitch, and it's there only when there are some. Each goes in as its [original](#original-recordings) when
+  **Stitch** would use that. One still being compressed counts too and goes in as its original, unless it's redacting
+  something that's no longer checked in Redact Text. Then it isn't counted until its MP4 is saved.
 - Click **Add Videos…** (⌘O) or drop video files on the window or the Dock icon. The stitch opens with them, even from
   the list. Anything that isn't a readable video is skipped, with a warning.
 - While the stitch shows, choose **Watch for Recordings** in the File menu, or click it in the toolbar once you have clips, to pick up

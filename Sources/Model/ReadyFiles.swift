@@ -29,7 +29,7 @@ extension StitchModel {
         ready = readyFiles.reversed().compactMap { url in
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   let date = attributes[.modificationDate] as? Date else { return nil }
-            var file = RecentVideo(url: url, date: date, bytes: (attributes[.size] as? NSNumber)?.int64Value ?? 0)
+            var file = RecentVideo(url: url, date: date, bytes: (attributes[.size] as? NSNumber)?.int64Value ?? 0, stamp: FileStamp(of: url))
             if let old = known[url], old.bytes == file.bytes {
                 file.duration = old.duration
                 file.pixels = old.pixels

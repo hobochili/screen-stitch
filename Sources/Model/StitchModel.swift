@@ -282,6 +282,8 @@ final class StitchModel {
     // The newest export of a recording made from the list, shown at its top.
     var singleExport: Export?
     var recentVideos: [RecentVideo] = []
+    // The day the empty stitch offers recordings from, moved on at midnight.
+    var today = Date()
     // Counts refreshes of recentVideos, so one that finishes after a newer one leaves the list alone.
     @ObservationIgnored var recentRefreshes = 0
     // The list's thumbnails, by file, since its files aren't clips.
@@ -511,7 +513,7 @@ final class StitchModel {
             var skipped: [String] = []
             for (url, clip) in results {
                 if let clip {
-                    added.append(clip)
+                    added.append(datedAsRecorded(clip))
                 } else {
                     skipped.append(url.lastPathComponent)
                 }
@@ -599,7 +601,7 @@ final class StitchModel {
                     missing.append(url.lastPathComponent)
                     return nil
                 }
-                return .clip(clip)
+                return .clip(datedAsRecorded(clip))
             case let .card(text, duration, isLight, role):
                 return .card(TitleCard(text: text, duration: duration, isLight: isLight, role: role))
             }
@@ -1768,6 +1770,7 @@ final class StitchModel {
                 finishSingle(export)
             } else {
                 stitchedVideos.append(output)
+                markStitched(export)
             }
             if !export.isSingle, export.session == sessionNumber {
                 // An export from a session that has since been cleared isn't added to the new one.

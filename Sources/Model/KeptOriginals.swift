@@ -22,6 +22,10 @@ struct FileStamp: Codable, Equatable {
     func isSameFile(as other: FileStamp) -> Bool {
         number == other.number && made == other.made
     }
+
+    var madeDate: Date { Date(timeIntervalSince1970: Double(made) / 1_000_000_000) }
+    // For a recording, when it stopped.
+    var modifiedDate: Date { Date(timeIntervalSince1970: Double(modified) / 1_000_000_000) }
 }
 
 // The recording an MP4 was made from. Only a file written down here is ever deleted, and only while it's as it was.
@@ -38,6 +42,8 @@ struct KeptOriginal: Codable, Equatable {
     let saved: Date
     // Nil keeps it for good.
     var deleteAfter: Date?
+    // Set once a video saved from the stitch has used it, or its MP4. Optional, so older files still load.
+    var isStitched: Bool? = nil
 
     var isThere: Bool { FileStamp(of: file) == stamp }
 
@@ -96,10 +102,31 @@ extension StitchModel {
         let now = Date()
         originals.removeAll { $0.file == recording }
         originals.append(KeptOriginal(file: recording, stamp: stamp, video: video, texts: export.texts.filter { !missing.contains($0) },
-                                      saved: now, deleteAfter: forGood ? nil : now.addingTimeInterval(KeptOriginal.week)))
+                                      saved: now, deleteAfter: forGood ? nil : now.addingTimeInterval(KeptOriginal.week),
+                                      isStitched: old?.stamp == stamp ? old?.isStitched : nil))
         saveOriginals()
         refreshShownOriginals()
         log("Kept the original “\(recording.lastPathComponent)”\(forGood ? "" : " for a week")")
+    }
+
+    // Called once a video from the stitch is saved, so its recordings aren't offered again.
+    func markStitched(_ export: Export) {
+        let files = export.clips.map(\.url), stamps = files.compactMap(FileStamp.init(of:))
+        let before = originals
+        for index in originals.indices where files.contains(originals[index].file)
+            || stamps.contains(where: originals[index].video.isSameFile) {
+            originals[index].isStitched = true
+        }
+        if originals != before { saveOriginals() }
+    }
+
+    // An MP4 only says when it was compressed, which would put it after takes recorded later.
+    func datedAsRecorded(_ clip: Clip) -> Clip {
+        guard !originals.isEmpty, let stamp = FileStamp(of: clip.url),
+              let original = originals.first(where: { $0.video.isSameFile(as: stamp) }) else { return clip }
+        var clip = clip
+        clip.date = original.stamp.madeDate
+        return clip
     }
 
     private func original(of video: URL) -> KeptOriginal? {

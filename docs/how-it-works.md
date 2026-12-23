@@ -7,7 +7,8 @@
 
 New clips are placed by when they were recorded, which gives the list a sensible starting order. Screen Stitch reads
 the recording time from the file's QuickTime `creationdate` tag. If that's missing, it falls back to `creation_time`,
-then the file's creation date, then its modification date.
+then the file's creation date, then its modification date. The MP4 of a recording made from the list goes by when the
+recording was made, not when it was compressed.
 
 Once you've dragged a row, new clips go at the end instead. **Sort by Date** puts the clips back in recording order. It
 moves only the clips, and title cards stay where they are.

@@ -3,7 +3,7 @@ import Foundation
 struct Clip: Identifiable, Hashable {
     let id = UUID()
     let url: URL
-    let date: Date
+    var date: Date
     let duration: Double
     let width: Int
     let height: Int

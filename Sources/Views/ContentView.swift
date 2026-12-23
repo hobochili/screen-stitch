@@ -228,10 +228,24 @@ struct EmptyStateView: View {
                 .padding(.top, 40)
                 .padding(.bottom, 16)
 
-            Button { model.chooseFiles() } label: {
-                Label("Add Videos…", systemImage: "plus")
+            HStack(spacing: 12) {
+                let recordings = model.todaysRecordings.count
+                if recordings > 0 {
+                    Button { model.addTodaysRecordings() } label: {
+                        Label {
+                            Text(verbatim: StitchModel.todaysRecordingsTitle(recordings))
+                        } icon: {
+                            // Full size, it makes this button taller than the one beside it.
+                            Image(systemName: "film.stack").imageScale(.small)
+                        }
+                    }
+                    .help("Add what you recorded from the list today and haven't stitched yet")
+                }
+                Button { model.chooseFiles() } label: {
+                    Label("Add Videos…", systemImage: "plus")
+                }
+                .help("Add existing video files")
             }
-            .help("Add existing video files")
             .controlSize(.large)
             Text("You can also drop videos anywhere in this window.")
                 .font(.caption)
@@ -242,6 +256,17 @@ struct EmptyStateView: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            model.today = Date()
+            model.refreshRecentVideos()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshReady()
+            model.refreshRecentVideos()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            model.today = Date()
+        }
     }
 }
 

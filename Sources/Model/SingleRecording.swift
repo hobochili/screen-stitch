@@ -10,6 +10,8 @@ struct RecentVideo: Identifiable, Equatable {
     var duration: Double?
     // A screenshot's size in pixels.
     var pixels: CGSize?
+    // Says which recording it was made from, without reading the disk again.
+    var stamp: FileStamp? = nil
 
     var id: URL { url }
     var isScreenshot: Bool { url.pathExtension.lowercased() == "png" }
@@ -188,7 +190,7 @@ extension StitchModel {
         }
         return (files(folder, "mp4") + files(screenshots, "png")).compactMap { url in
             guard let values = try? url.resourceValues(forKeys: Set(keys)), let date = values.contentModificationDate else { return nil }
-            return RecentVideo(url: url.standardizedFileURL, date: date, bytes: Int64(values.fileSize ?? 0))
+            return RecentVideo(url: url.standardizedFileURL, date: date, bytes: Int64(values.fileSize ?? 0), stamp: FileStamp(of: url))
         }
         .sorted { $0.date > $1.date }
     }
