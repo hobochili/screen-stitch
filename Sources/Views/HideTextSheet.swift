@@ -131,6 +131,7 @@ struct HiddenTextReviewSheet: View {
         @Bindable var review = review
         let places = review.places
         let missing = review.record.missing
+        let next = model.keptOriginal(of: review.video) == nil ? "combine again" : "right-click the recording and choose Search Again"
         let count: String = places.isEmpty ? "Nothing was redacted" : places.count == 1 ? "Redacted in 1 place" : "Redacted in \(places.count) places"
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -201,7 +202,7 @@ struct HiddenTextReviewSheet: View {
                         .font(.callout)
                         .popover(isPresented: $review.showsHelp, arrowEdge: .bottom) {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("If you can read text that should be redacted, add it to the list the way it appears on screen, then combine again. Very small text can't always be read. Leave that clip out or record it again.")
+                                Text("If you can read text that should be redacted, add it to the list the way it appears on screen, then \(next). Very small text can't always be read. Leave that clip out or record it again.")
                                     .fixedSize(horizontal: false, vertical: true)
                                 Button("Redact More Text…") {
                                     review.showsHelp = false

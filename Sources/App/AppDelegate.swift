@@ -44,7 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         model.updateGlobalShortcuts()
         model.startLookingForUpdates()
-        model.restoreSession()
+        model.loadOriginals()
+        let restoring = model.restoreSession()
+        Task { [model] in
+            await restoring?.value
+            model.startDeletingOldOriginals()
+        }
         let folder = model.recordingsFolder
         DispatchQueue.global(qos: .utility).async {
             StitchModel.removeLeftoverRedactionFiles()

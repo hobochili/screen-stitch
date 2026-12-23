@@ -37,11 +37,13 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   screenshot as a picture too, for pages that take a paste), and the trash can moves it to the Trash. On a selected row,
   they act on every selected one. Space opens Quick Look too, and ⌘⌫ moves the selected files to the Trash.
 - After **Move to Trash**, a notice offers **Put Back** for about 8 seconds. **Undo Move to Trash** (⌘Z) in the Edit
-  menu works until you quit or take clips out of the stitch, one step at a time. The files go back where they were, and
+  menu works until you quit or take clips out of the stitch, one step at a time. A recording takes its
+  [original](#original-recordings) with it, and both come back. The files go back where they were, and
   a stitched video goes back in **[Stitched Videos](#combining)** too. If another file has taken a name by then, yours
   stays in the Trash and a message says so. After you quit, use **Put Back** in the Finder's Trash.
 - Right-click for **Open**, **Quick Look**, **Show in Finder**, **Copy**, **Share…**, **Rename…** and **Move to Trash**,
-  a way to stitch the videos, and **Check Redactions…** for a video that redacts something. A file outside the
+  a way to stitch the videos, **Check Redactions…** for a video that redacts something, and **Search Again** for a
+  recording that still has its [original](#original-recordings). A file outside the
   recordings and screenshots folders, such as one saved before you changed the folder, also has **Remove from List**,
   which leaves the file where it is.
 - **Rename…** turns the row's name into a text field and renames the file. Press Return to finish, or Esc to leave it as it
@@ -51,7 +53,7 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   pixels, and how big it is. A video's length is on its picture. Point at a row for the file's name. A video that redacts text says what.
 - **Record Again** reuses the last window, display or area while Screen Stitch is open. Its arrow offers **Record
   Something Else…**. The microphone beside it turns your voice on or off for new recordings.
-- Each recording is deleted once its MP4 is saved, unless you turn on **Keep the original recording** in Settings. If
+- Each recording's [original](#original-recordings) is kept for a week after its MP4 is saved, or for good if you choose. If
   compressing fails or you cancel it, the recording stays in the recordings folder. Settings also sets the video's size
   and quality, which the stitch uses too.
 - Each recording is redacted as it's compressed, with the text on the [Redact Text](#redacting-text) list.
@@ -61,6 +63,30 @@ in Finder**. If saving fails, the row says why until you dismiss it.
   videos already in the stitch.
 - Adding or dropping videos opens the stitch with them, since there's nothing to do with a video you already have but
   stitch it.
+
+### Original recordings
+
+A recording's original is the `.mov` its MP4 was made from. It stays beside the MP4 in the recordings folder, and doesn't
+show in the list. **The original isn't redacted**, so share the MP4. A week after the MP4 is saved, Screen Stitch deletes
+the original, or does so the next time you open it. One that's in the stitch, or in a video being saved, waits until it
+isn't.
+
+To keep originals, turn on **Keep original recordings for good** in Settings. Any whose MP4 is saved, or whose week ends,
+while it's on is never deleted, even if you turn it off later.
+
+While a recording has its original:
+
+- **Search Again** makes the MP4 again from it, for when Redact Text missed something. Add the text to
+  [Redact Text](#redacting-text) the way it's written in the video, then right-click the recording and choose **Search
+  Again**. It searches afresh for the checked text, and still covers what the video already did. The new video takes the
+  old one's name and place, the old one goes to the Trash, and the original gets another week.
+- **Stitch** uses the original, so text you've added since is covered too. The stitch covers only what's checked in Redact
+  Text when you combine. If something the recording covers isn't checked when you stitch it, the MP4 goes in instead,
+  boxes and all.
+- **Move to Trash** takes the original too. Moving the MP4 to the Trash in the Finder doesn't.
+
+Screen Stitch deletes only originals it recorded and kept for the week. If you rename, move or change one, it's yours:
+it's never deleted, and **Search Again** and **Stitch** no longer use it.
 
 ## Recording
 
@@ -203,7 +229,7 @@ list, but their files stay where they are. The bottom bar says what was removed 
 **Move to Trash** when every removed clip was recorded in Screen Stitch this session.
 
 **Move to Trash** (⌘⌫, the row's menu or the Edit menu) moves the clips' files to the Trash and takes their rows out of
-the list. A clip recorded in this session goes straight away. A video you added from elsewhere asks first, since Screen
+the list. A clip recorded in this session, or the original of a recording, goes straight away. A video you added from elsewhere asks first, since Screen
 Stitch didn't make it. **Remove from List** is the default choice there.
 
 A clip that a video still being saved uses can't be moved to the Trash. The bottom bar says so, and you can try again
@@ -276,7 +302,7 @@ box. Click one, or
 use the arrows, and the video stops on the moment the text first shows, with that box outlined in yellow. Check the box
 covers the text, then press play to watch it through. If you can still read something, click **Still see something?**,
 then **Redact More Text…**, add the text the way it appears, and combine again. That searches every clip for the new
-text, so it takes a while. If you add text after saving, the bottom bar says "“4242” isn't redacted in the saved video.
+text, so it takes a while. For a recording in the list, choose **[Search Again](#original-recordings)** on it instead. If you add text after saving, the bottom bar says "“4242” isn't redacted in the saved video.
 Combine again to redact it."
 
 If some text wasn't found, the bottom bar says so beside **Saved**, with an orange warning, for example "3 not found:
@@ -396,7 +422,7 @@ clips, and in the File menu while the stitch shows. Screen Stitch asks what to d
 | :--- | :--- |
 | **Keep Files** (the default) | Every file stays where it is. |
 | **Move Clips to Trash** | Every clip in the list goes to the Trash, including ones you added from elsewhere. The dialog says how many of those there are. |
-| **Move Everything to Trash** | The clips go to the Trash, along with the videos and screenshots you saved in this session that are still where you saved them. It's only offered when there are some. |
+| **Move Everything to Trash** | The clips go to the Trash, along with the videos and screenshots you saved in this session that are still where you saved them, and any [originals](#original-recordings) kept for them. It's only offered when there are some. |
 | **Cancel** | Nothing changes. |
 
 If the list is empty but you saved videos or screenshots in this session, the choices are **Keep Files** and one that

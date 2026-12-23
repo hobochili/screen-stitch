@@ -266,6 +266,11 @@ final class StitchModel {
     var keepsOriginals = StitchModel.defaults.bool(forKey: "keepsOriginals") {
         didSet { StitchModel.defaults.set(keepsOriginals, forKey: "keepsOriginals") }
     }
+    // The recordings that saved MP4s were made from.
+    var originals: [KeptOriginal] = []
+    @ObservationIgnored var originalsTimer: Timer?
+    // Recordings read before their export is in the queue.
+    @ObservationIgnored var originalsBeingRead: Set<URL> = []
     // The newest export of a recording made from the list, shown at its top.
     var singleExport: Export?
     var recentVideos: [RecentVideo] = []
@@ -458,10 +463,15 @@ final class StitchModel {
         return !images.isEmpty
     }
 
-    // The videos among some of the list's files that the stitch doesn't have yet.
+    // The videos among some of the list's files that the stitch doesn't have yet, as they are or as their originals.
     func videosToStitch(from files: [URL]) -> [URL] {
         let known = Set(clips.map(\.url)).union(probing)
-        return files.filter { !Self.isImage($0) && !known.contains($0) }
+        return files.filter { !Self.isImage($0) && !known.contains($0) && keptOriginal(of: $0).map(known.contains) != true }
+    }
+
+    // The stitch's clips, those on their way in, and those Undo can still bring back.
+    var stitchFiles: Set<URL> {
+        Set((clips + (removal?.before.compactMap(\.clip) ?? [])).map(\.url)).union(probing)
     }
 
     // Says when they'd join clips already there, so takes from two videos don't get mixed.
@@ -1132,6 +1142,8 @@ final class StitchModel {
     private struct TrashResult {
         // Original location to where it is in the Trash, for each file whose new location is known.
         var trashed: [URL: URL] = [:]
+        // The same for the originals that went with them.
+        var originals: [URL: URL] = [:]
         var moved: [Clip] = []
         var failed: [Clip] = []
     }
@@ -1140,8 +1152,10 @@ final class StitchModel {
         var result = TrashResult()
         for clip in clips {
             do {
-                if let inTrash = try moveToTrash(clip.url) {
-                    result.trashed[clip.url] = inTrash
+                let moved = try trashWithOriginal(clip.url)
+                result.trashed[clip.url] = moved.inTrash
+                if let original = moved.original {
+                    result.originals[original.file] = original.inTrash
                 }
                 result.moved.append(clip)
             } catch {
@@ -1157,7 +1171,7 @@ final class StitchModel {
             // Put Back needs to know where every file went. Without that, the Trash's own Put Back still works.
             if result.trashed.count == result.moved.count {
                 var removal = removal
-                removal.trashed = result.trashed
+                removal.trashed = result.trashed.merging(result.originals) { clip, _ in clip }
                 self.removal = removal
             }
         }
@@ -1315,10 +1329,11 @@ final class StitchModel {
         let count = clips.count
         let made = madeFiles
         let (phrase, kind) = Self.describe(made)
+        let originals = made.contains { keptOriginal(of: $0) != nil } ? " Any originals kept for them go too." : ""
         guard count > 0 else {
             let message = made.count == 1 ? "Keep Files leaves \(phrase), where it is. Move \(kind) to Trash moves it."
                 : "Keep Files leaves \(phrase) where they are. Move \(kind) to Trash moves them."
-            return ("Clear this session?", message + " You can put back anything moved to the Trash.",
+            return ("Clear this session?", message + originals + " You can put back anything moved to the Trash.",
                     [("Keep Files", .keepFiles), ("Move \(kind) to Trash", .moveEverything)])
         }
         let title = isCombined || !existingOutputs.isEmpty ? "Clear this session?"
@@ -1334,7 +1349,7 @@ final class StitchModel {
         }
         message += "."
         if !made.isEmpty {
-            message += " Move Everything to Trash moves \(count == 1 ? "the clip" : "the clips") and \(phrase)."
+            message += " Move Everything to Trash moves \(count == 1 ? "the clip" : "the clips") and \(phrase).\(originals)"
         }
         message += (made.isEmpty ? "" : " Nothing else is touched.") + " You can put back anything moved to the Trash."
         if clips.contains(where: { clipsInUse.contains($0.url) }) {
@@ -1382,12 +1397,12 @@ final class StitchModel {
         case .moveEverything: clips.map(\.url) + madeFiles
         }
         let inUse = clipsInUse
-        let files = all.filter { !inUse.contains($0) }
+        let files = all.filter { !inUse.contains($0) && keptOriginal(of: $0).map(inUse.contains) != true }
         let kept = all.count - files.count
         var failed: [String] = []
         for file in files {
             do {
-                _ = try moveToTrash(file)
+                _ = try trashWithOriginal(file)
             } catch {
                 failed.append(file.lastPathComponent)
             }
@@ -1695,12 +1710,21 @@ final class StitchModel {
     // The whole video gets its name only now. If another file has taken it meanwhile, the video is numbered instead.
     private func putInPlace(_ unfinished: URL, for export: Export) throws {
         let folder = export.output.deletingLastPathComponent(), name = export.output.deletingPathExtension().lastPathComponent
+        // The video it replaces goes to the Trash first. If it can't, both stay.
+        let old = export.output
+        var oldInTrash: URL?
+        if let replaces = export.replaces, FileStamp(of: old)?.isSameFile(as: replaces) == true {
+            oldInTrash = try? moveToTrash(old)
+        }
         for _ in 0..<100 {
             ignoreWhileWatching(export.output)
             do {
                 return try SafeFile.move(unfinished, to: export.output)
             } catch CocoaError.fileWriteFileExists {
                 export.output = freeOutput(named: name, in: folder)
+            } catch {
+                if let oldInTrash { try? SafeFile.move(oldInTrash, to: old) }
+                throw error
             }
         }
         throw CocoaError(.fileWriteFileExists)

@@ -45,12 +45,19 @@ import Testing
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
-    func aRecordingIsCompressedBesideItAndDeleted() async throws {
+    func aRecordingIsCompressedBesideItAndKeptForAWeek() async throws {
         let recording = try await record("Screen Stitch take.mov")
         await settle { savedOutput != nil }
         #expect(savedOutput?.lastPathComponent == "Screen Stitch take.mp4")
         #expect(FileManager.default.fileExists(atPath: folder.file("Screen Stitch take.mp4").path))
+        #expect(model.keptOriginal(of: folder.file("Screen Stitch take.mp4")) == recording.standardizedFileURL)
+        // The original is only on disk, not a row.
+        #expect(model.library.map(\.url.lastPathComponent) == ["Screen Stitch take.mp4"])
+        model.deleteOldOriginals(now: Date(timeIntervalSinceNow: 6.9 * 24 * 3600))
+        #expect(FileManager.default.fileExists(atPath: recording.path))
+        model.deleteOldOriginals(now: Date(timeIntervalSinceNow: 7.1 * 24 * 3600))
         #expect(!FileManager.default.fileExists(atPath: recording.path))
+        #expect(FileManager.default.fileExists(atPath: folder.file("Screen Stitch take.mp4").path))
         // It skips the Stitch Clips session, but waits in the tray.
         #expect(model.items.isEmpty && model.sessionOutputs.isEmpty && model.state == .idle)
         #expect(model.readyFiles == [folder.file("Screen Stitch take.mp4").standardizedFileURL])
@@ -62,7 +69,11 @@ import Testing
         let recording = try await record("take.mov")
         await settle { savedOutput != nil }
         #expect(FileManager.default.fileExists(atPath: recording.path))
-        #expect(model.singleExport?.keepsOriginal == true)
+        // For good, even once the setting is off again.
+        model.keepsOriginals = false
+        model.deleteOldOriginals(now: Date(timeIntervalSinceNow: 60 * 24 * 3600))
+        #expect(FileManager.default.fileExists(atPath: recording.path))
+        #expect(model.keptOriginal(of: folder.file("take.mp4")) == recording.standardizedFileURL)
     }
 
     @Test(.enabled(if: tools != nil, "needs FFmpeg"))
@@ -72,7 +83,8 @@ import Testing
         model.cancel(export)
         await settle { !export.isActive }
         #expect(export.status == .cancelled)
-        #expect(FileManager.default.fileExists(atPath: recording.path))
+        model.deleteOldOriginals(now: .distantFuture)
+        #expect(model.originals.isEmpty && FileManager.default.fileExists(atPath: recording.path))
         #expect(!FileManager.default.fileExists(atPath: folder.file("long.mp4").path))
     }
 

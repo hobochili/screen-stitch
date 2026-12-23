@@ -27,10 +27,14 @@ final class Export: Identifiable {
     let boxes: [UUID: [DrawnBox]]
     // Which session it came from, so a finished export only shows in that session.
     let session: Int
-    // A recording made from the list, compressed on its own outside the stitch. Once it's saved, the recording is
-    // deleted unless keepsOriginal is set.
+    // A recording made from the list, compressed on its own outside the stitch. Once it's saved, the recording is kept
+    // for a week, or for good when keepsOriginal is set.
     let isSingle: Bool
     let keepsOriginal: Bool
+    // The recording as it was before it was compressed.
+    let original: FileStamp?
+    // The video this one takes the place of, when a recording is searched again.
+    let replaces: FileStamp?
     var status = Status.waiting
     // What it's doing now, such as "Redacting clip 2 of 3".
     var stage: String?
@@ -62,7 +66,8 @@ final class Export: Identifiable {
     @ObservationIgnored var stageStartedAt = Date()
 
     init(output: URL, items: [SessionItem], size: OutputSize, quality: Quality, texts: [String], joins: Bool, session: Int,
-         boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true, opensOnDog: Bool = false) {
+         boxes: [UUID: [DrawnBox]] = [:], isSingle: Bool = false, keepsOriginal: Bool = true, original: FileStamp? = nil,
+         replaces: FileStamp? = nil, opensOnDog: Bool = false) {
         self.output = output
         self.items = DogIntro.leading(items, joins: joins, on: opensOnDog)
         self.size = size
@@ -73,6 +78,8 @@ final class Export: Identifiable {
         self.session = session
         self.isSingle = isSingle
         self.keepsOriginal = keepsOriginal
+        self.original = original
+        self.replaces = replaces
     }
 
     // Each stage's share of the progress bar, from the seconds of work per second of video measured on a 9½-minute

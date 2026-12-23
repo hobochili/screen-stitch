@@ -96,19 +96,25 @@ extension StitchModel {
     }
 
     // Called with each recording as it stops. The recording becomes an export of its own, saved beside it as an MP4.
-    func compressRecording(_ url: URL) {
+    // Searching one again passes the MP4 to replace and the text that covers.
+    func compressRecording(_ url: URL, replacing video: URL? = nil, covering covered: [String] = []) {
         guard let tools else { return }
+        let original = FileStamp(of: url)
+        originalsBeingRead.insert(url)
         Task {
+            defer { originalsBeingRead.remove(url) }
             guard let clip = await Prober.probeAll([url], ffprobe: tools.ffprobe).first?.1 else {
                 warning = "Couldn't read the recording “\(url.lastPathComponent)”. It's in \(displayPath(url.deletingLastPathComponent()))."
                 return
             }
-            let texts = activeHiddenText
-            let export = Export(output: singleOutput(for: url), items: [.clip(clip)], size: outputSize, quality: quality,
+            let active = activeHiddenText
+            let texts = active + covered.filter { !active.contains($0) }
+            let export = Export(output: video ?? singleOutput(for: url), items: [.clip(clip)], size: outputSize, quality: quality,
                                 texts: texts, joins: false, session: sessionNumber, isSingle: true, keepsOriginal: keepsOriginals,
-                                opensOnDog: opensOnDog)
+                                original: original, replaces: video.flatMap(FileStamp.init(of:)), opensOnDog: opensOnDog)
             exports.append(export)
-            singleExport = export
+            // Canceling one searched again loses nothing, so the list has nothing to say of it.
+            if video == nil { singleExport = export }
             warning = nil
             log("Queued “\(export.name)”: \(formatDuration(clip.duration))"
                 + (texts.isEmpty ? "" : ", redacting \(texts.count == 1 ? "1 text" : "\(texts.count) texts")"))
@@ -121,25 +127,19 @@ extension StitchModel {
         freeOutput(named: recording.deletingPathExtension().lastPathComponent, in: recording.deletingLastPathComponent())
     }
 
-    // Only a saved export deletes its recording. A failed or cancelled one leaves it, so the take isn't lost.
+    // Only a saved export starts its recording's week. A failed or cancelled one leaves it for good, so the take isn't lost.
     func finishSingle(_ export: Export) {
-        if !export.keepsOriginal, let recording = export.clips.first?.url {
-            do {
-                try FileManager.default.removeItem(at: recording)
-                log("Deleted the recording “\(recording.lastPathComponent)”")
-            } catch {
-                log("Couldn't delete the recording “\(recording.lastPathComponent)”: \(error.localizedDescription)")
-            }
-        }
+        keepOriginal(of: export)
         if export.session == sessionNumber {
             addReady(export.output)
         }
     }
 
-    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved.
+    // The newest MP4s in the recordings folder and PNGs in the screenshots folder, except any still being saved for the
+    // first time.
     func refreshRecentVideos() {
         let folder = recordingsFolder, screenshots = screenshotsFolder
-        let skipped = Set(exports.filter(\.isActive).map(\.output.standardizedFileURL))
+        let skipped = Set(exports.filter { $0.isActive && $0.replaces == nil }.map(\.output.standardizedFileURL))
         recentRefreshes += 1
         let refresh = recentRefreshes
         Task {

@@ -1,7 +1,7 @@
 # How it works
 
 [Order](#order) · [Resolution and quality](#resolution-and-quality) · [Output](#output) ·
-[Export queue](#export-queue) · [Saved session](#saved-session) · [Command line](#command-line)
+[Export queue](#export-queue) · [Kept originals](#kept-originals) · [Saved session](#saved-session) · [Command line](#command-line)
 
 ## Order
 
@@ -107,6 +107,21 @@ low priority, mostly on the efficiency cores and with their disk use throttled. 
 recording what it needs, and they move back out when it stops.
 
 The Export Log keeps the last 3000 lines of what searches and exports did, in memory only. It's empty after a relaunch.
+
+## Kept originals
+
+When a recording made from the list has its MP4, Screen Stitch writes the recording down in
+`~/Library/Application Support/Screen Stitch/originals.json`: where it is, its file number, size and dates, the MP4's file
+number, the text the MP4 covers and when to delete it. It looks for ones whose week is over at launch, once the session is
+back, and every hour after that.
+
+That file is the only thing that says what to delete. No folder is searched. A file is deleted only if it's still at its
+written place with the same file number, size and dates, so one that has been replaced, edited or moved stays. So does
+one that's in the stitch or the saved session, or that an export or a search is reading, until it isn't. If the file
+isn't there, as on a drive that isn't connected, it's remembered for 90 days and deleted if it comes back. A drive that
+gives files new numbers each time it connects, as some network drives do, keeps its originals.
+
+An MP4 is matched to its original by file number too, so renaming or moving the MP4 doesn't separate them.
 
 ## Saved session
 

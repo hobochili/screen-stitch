@@ -3,14 +3,17 @@ import Foundation
 // Files moved to the Trash from the list, with what was known of them, so they can come back as they were.
 final class TrashedFiles {
     let files: [(file: URL, inTrash: URL)]
+    // The originals that went with recordings, by recording.
+    fileprivate let originals: [URL: (file: URL, inTrash: URL)]
     fileprivate let ready: [URL]
     fileprivate let stitched: [URL]
     fileprivate let outputs: [URL]
     fileprivate let records: [URL: HiddenRecord]
     fileprivate let session: Int
 
-    @MainActor init(_ files: [(file: URL, inTrash: URL)], from model: StitchModel) {
+    @MainActor init(_ files: [(file: URL, inTrash: URL)], originals: [URL: (file: URL, inTrash: URL)], from model: StitchModel) {
         self.files = files
+        self.originals = originals
         ready = model.readyFiles
         stitched = model.stitchedVideos
         outputs = model.sessionOutputs
@@ -47,6 +50,10 @@ extension StitchModel {
                 try SafeFile.move(inTrash, to: file)
                 log("Put back “\(file.lastPathComponent)”")
                 back.insert(file)
+                if let original = trash.originals[file], SafeFile.exists(original.inTrash),
+                   (try? SafeFile.move(original.inTrash, to: original.file)) == nil {
+                    problems.append("Couldn't put back the original of “\(file.lastPathComponent)”. It's still in the Trash.")
+                }
             } catch {
                 let reason = SafeFile.exists(file) ? ", since another file has its name now" : ""
                 problems.append("Couldn't put back “\(file.lastPathComponent)”\(reason). It's still in the Trash.")

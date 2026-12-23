@@ -61,8 +61,8 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            captioned("A recording made from the list is deleted once its MP4 is saved, unless this is on.") {
-                Toggle("Keep the original recording", isOn: $settings.keepsOriginals)
+            captioned("When off, each is deleted a week after its MP4 is saved. Originals aren't redacted.") {
+                Toggle("Keep original recordings for good", isOn: $settings.keepsOriginals)
             }
             captioned("Adds your voice to new recordings. Sound your Mac plays isn't recorded.") {
                 Toggle("Record Microphone", isOn: Binding(get: { model.recordMicrophone }, set: { model.recordMicrophone = $0 }))

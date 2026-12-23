@@ -173,9 +173,14 @@ struct LibraryMenu: View {
             if files.count == 1, let file = files.first, model.hiddenRecord(for: file)?.isEmpty == false {
                 Button("Check Redactions…") { model.checkHiddenText(in: file) }
             }
+            if files.contains(where: { model.keptOriginal(of: $0) != nil }) {
+                let recordings = files.filter(model.canSearchAgain)
+                Button("Search Again") { model.searchAgain(in: recordings) }
+                    .disabled(recordings.isEmpty)
+            }
             let videos = model.videosToStitch(from: files)
             if model.page == .library, model.tools != nil, !videos.isEmpty {
-                Button(model.stitchTitle(for: videos)) { model.stitch(videos) }
+                Button(model.stitchTitle(for: videos)) { model.stitchFromList(videos) }
                     .disabled(model.recording.isRecording)
             }
             Divider()

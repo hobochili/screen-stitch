@@ -176,7 +176,7 @@ struct StitchButton: View {
 
     var body: some View {
         let videos = model.librarySelection.count < 2 ? [] : model.videosToStitch(from: model.selectedFiles)
-        Button { model.stitch(videos) } label: {
+        Button { model.stitchFromList(videos) } label: {
             Label(videos.isEmpty ? "Stitch" : model.stitchTitle(for: videos), systemImage: "film.stack")
                 .labelStyle(.titleAndIcon)
         }

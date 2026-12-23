@@ -53,20 +53,25 @@ extension StitchModel {
         })
     }
 
-    // Each file goes from the list and the bar at once. One that's also a clip stays, so the clip
-    // list never loses its file.
+    // Each file goes from the list and the bar at once, with its original. One that's a clip, or whose original is, stays,
+    // so the clip list never loses its file.
     func trashSaved(_ files: [URL]) {
         let clipFiles = Set(clips.map(\.url.standardizedFileURL)).union(clipsInUse.map(\.standardizedFileURL))
         var trashed: [URL] = [], kept: [URL] = []
         var places: [(file: URL, inTrash: URL)] = []
+        var originals: [URL: (file: URL, inTrash: URL)] = [:]
         var failure: Error?
         for file in files.map(\.standardizedFileURL) {
-            if clipFiles.contains(file) {
+            if clipFiles.contains(file) || keptOriginal(of: file).map(clipFiles.contains) == true {
                 kept.append(file)
                 continue
             }
             do {
-                if let inTrash = try moveToTrash(file) {
+                let moved = try trashWithOriginal(file)
+                if let original = moved.original, let inTrash = original.inTrash {
+                    originals[file] = (original.file, inTrash)
+                }
+                if let inTrash = moved.inTrash, (moved.original == nil) == (originals[file] == nil) {
                     places.append((file, inTrash))
                 }
                 log("Moved “\(file.lastPathComponent)” to the Trash")
@@ -76,7 +81,7 @@ extension StitchModel {
                 failure = failure ?? error
             }
         }
-        let trash = TrashedFiles(places, from: self)
+        let trash = TrashedFiles(places, originals: originals, from: self)
         forgetTrashed(trashed)
         // Without knowing where every file went, the Trash's own Put Back still works.
         if !trashed.isEmpty, places.count == trashed.count {
@@ -84,8 +89,10 @@ extension StitchModel {
         }
         guard !kept.isEmpty else { return }
         let names = kept.map { "“\($0.lastPathComponent)”" }.formatted(.list(type: .and))
+        let isBeingSaved = exports.contains { $0.isActive && kept.contains($0.output.standardizedFileURL) }
         let reason = switch (failure, kept.count) {
         case let (failure?, 1): ": \(failure.localizedDescription)"
+        case (nil, 1) where isBeingSaved: ", since it's still being saved."
         case (nil, 1): ", since it's also a clip."
         case (nil, _): ", since they're also clips."
         default: "."
