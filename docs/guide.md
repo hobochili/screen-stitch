@@ -302,8 +302,8 @@ Stitch takes about a minute longer while it gets text recognition ready, and the
 places", and "Looking for text to redact…" while it's being searched. The boxes go into the video you save, not into the clip's file, so **Quick Look** still shows the
 text.
 
-When you click **Combine & Compress**, Screen Stitch waits for any search still running, then redacts the text and
-compresses. **Stitched Videos** and the bottom bar show each step, such as "Looking through clip 2 of 5", then "Redacting clip 2 of 5".
+When you click **Combine & Compress**, Screen Stitch waits for any search still running, then redacts the text as it
+compresses. **Stitched Videos** and the bottom bar show each step, such as "Looking through clip 2 of 5", then "Redacting and combining".
 The search counts as the first part of the save.
 
 If a clip can't be searched, the bottom bar says why, then "Couldn't search “clip name”" once you dismiss that. Combining tries the search

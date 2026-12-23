@@ -73,17 +73,12 @@ import Testing
         #expect(!stalled.contains("uncheck") && !rotated.contains("uncheck"))
     }
 
-    @Test func stageSharesFollowHowLongEachStageTakes() {
-        // A 9½-minute recording that needs searching: about half the bar searching, under a sixth compressing.
-        let fresh = Export.shares(searching: 566, redacting: 566, total: 566)
-        #expect(abs(fresh.search - 0.55) < 0.01)
-        #expect(abs(fresh.cover - 0.32) < 0.01)
-        // Already searched: covering is most of the rest, and nothing to cover leaves it all to FFmpeg.
-        let searched = Export.shares(searching: 0, redacting: 566, total: 566)
-        #expect(searched.search == 0)
-        #expect(abs(searched.cover - 0.73) < 0.01)
-        let nothing = Export.shares(searching: 0, redacting: 0, total: 566)
-        #expect(nothing.search == 0 && nothing.cover == 0)
+    @Test func theSearchsShareOfTheBarFollowsHowLongItTakes() {
+        // A 9½-minute recording that needs searching: most of the bar.
+        #expect(abs(Export.searchShare(searching: 566, total: 566) - 0.82) < 0.01)
+        // Already searched, or with no text to look for, the bar is all FFmpeg's.
+        #expect(Export.searchShare(searching: 0, total: 566) == 0)
+        #expect(Export.searchShare(searching: 0, total: 0) == 0)
     }
 
     @Test func timeLeftIsMeasuredFromWhenTheBarMovesAndStartsOverIfItGoesBack() {

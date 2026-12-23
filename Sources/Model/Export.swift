@@ -36,7 +36,7 @@ final class Export: Identifiable {
     // The video this one takes the place of, when a recording is searched again.
     let replaces: FileStamp?
     var status = Status.waiting
-    // What it's doing now, such as "Redacting clip 2 of 3".
+    // What it's doing now, such as "Looking through clip 2 of 3".
     var stage: String?
     var progress = 0.0 {
         didSet {
@@ -56,9 +56,7 @@ final class Export: Identifiable {
     // Running state, kept off the views.
     @ObservationIgnored var run: FFmpegRun?
     @ObservationIgnored var job: EncodeJob?
-    @ObservationIgnored var coverStop: CancelFlag?
     @ObservationIgnored let coverPause = PauseGate()
-    @ObservationIgnored var coverCopies: [URL] = []
     @ObservationIgnored var cancelled = false
     @ObservationIgnored var activity: NSObjectProtocol?
     @ObservationIgnored var record: HiddenRecord?
@@ -82,12 +80,11 @@ final class Export: Identifiable {
         self.replaces = replaces
     }
 
-    // Each stage's share of the progress bar, from the seconds of work per second of video measured on a 9½-minute
-    // recording: 0.24 to search, 0.14 to write a covered copy and 0.053 for FFmpeg.
-    static func shares(searching: Double, redacting: Double, total: Double) -> (search: Double, cover: Double) {
-        let search = 0.24 * searching, cover = 0.14 * redacting, compress = 0.053 * max(total, 0.001)
-        let sum = search + cover + compress
-        return (search / sum, cover / sum)
+    // The search's share of the progress bar, from the seconds of work per second of video measured on a 9½-minute
+    // recording: 0.24 to search and 0.053 for FFmpeg. Covering keeps up with FFmpeg, so it takes no more.
+    static func searchShare(searching: Double, total: Double) -> Double {
+        let search = 0.24 * searching
+        return search / (search + 0.053 * max(total, 0.001))
     }
 
     var name: String { output.lastPathComponent }

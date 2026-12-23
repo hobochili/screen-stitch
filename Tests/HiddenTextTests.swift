@@ -364,8 +364,8 @@ import Vision
         let tracks = try #require(found["4242"])
         #expect(!tracks.isEmpty)
 
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: tracks, to: covered)
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: tracks, to: covered)
         let original = try readText(video)
         let after = try readText(covered)
         #expect(original.contains { $0.contains("4242") })
@@ -388,8 +388,8 @@ import Vision
             return TextTrack(text: "4242", sightings: frames.map { .init(time: Double($0) / 20, box: box) })
         }
         let both = [0, 1, 2, 3, 4, 35, 36, 37, 38, 39]
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: [track(100, 386, both), track(700, 386, both), track(400, 586, Array(20..<40))],
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: [track(100, 386, both), track(700, 386, both), track(400, 586, Array(20..<40))],
                                   to: covered)
         let left = CGRect(x: 100, y: 386, width: 140, height: 34), right = left.offsetBy(dx: 600, dy: 0)
         let bottom = CGRect(x: 400, y: 586, width: 140, height: 34)
@@ -414,8 +414,8 @@ import Vision
                                                                   height: rect.height / 720)) }
         }
         let track = TextTrack(text: "4242", sightings: sightings(before, [0, 4, 8]) + sightings(after, [12, 16]))
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: [track], to: covered)
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: [track], to: covered)
         #expect(try brightness(of: covered, frame: 9, in: before) < 20)
         #expect(try brightness(of: covered, frame: 11, in: after) < 20)
     }
@@ -429,29 +429,9 @@ import Vision
         let place = CGRect(x: 100, y: 386, width: 140, height: 34)
         let box = CGRect(x: place.minX / 1280, y: place.minY / 720, width: place.width / 1280, height: place.height / 720)
         let track = TextTrack(text: "4242", sightings: [0, 4, 7, 12, 16].map { .init(time: Double($0) / 20, box: box) })
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: [track], to: covered)
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: [track], to: covered)
         #expect(try brightness(of: covered, frame: 10, in: place) < 20)
-    }
-
-    // Other encodes can keep the hardware encoder too busy to start. The copy is made again with the software encoder,
-    // and only for that failure.
-    @Test func aBusyHardwareEncoderHandsTheCopyToTheSoftwareOne() async throws {
-        let folder = try TemporaryFolder()
-        let video = folder.file("card.mov")
-        try await makeTextVideo(video, frames: 10) { _ in [("Card 4242", NSPoint(x: 100, y: 300))] }
-        let place = CGRect(x: 100, y: 386, width: 140, height: 34)
-        let box = CGRect(x: place.minX / 1280, y: place.minY / 720, width: place.width / 1280, height: place.height / 720)
-        let track = TextTrack(text: "4242", sightings: (0..<10).map { .init(time: Double($0) / 20, box: box) })
-        let covered = folder.file("covered.mov")
-        let busy = Writers(failing: [busyEncoder])
-        try await TextCover.write(video, covering: [track], to: covered, newWriter: busy.make)
-        #expect(busy.made.count == 2 && !busy.made[0].usesSoftwareEncoder && busy.made[1].usesSoftwareEncoder)
-        #expect(try brightness(of: covered, frame: 5, in: place) < 20)
-
-        let other = Writers(failing: [NSError(domain: AVFoundationErrorDomain, code: AVError.unknown.rawValue)])
-        await #expect(throws: (any Error).self) { try await TextCover.write(video, covering: [track], to: covered, newWriter: other.make) }
-        #expect(other.made.count == 1)
     }
 
     // Text first read late, after sitting unread, is covered from when it appeared, but not before.
@@ -462,8 +442,8 @@ import Vision
         let place = CGRect(x: 100, y: 386, width: 140, height: 34)
         let box = CGRect(x: place.minX / 1280, y: place.minY / 720, width: place.width / 1280, height: place.height / 720)
         let track = TextTrack(text: "4242", sightings: (50..<60).map { .init(time: Double($0) / 20, box: box) })
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: [track], to: covered)
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: [track], to: covered)
         #expect(try brightness(of: covered, frame: 15, in: place) < 20)
         #expect(try brightness(of: covered, frame: 5, in: place) > 200)
     }
@@ -523,12 +503,7 @@ import Vision
 
         let output = folder.file("out.mp4")
         model.encode(to: output)
-        // This export's own covered copies, since other tests' exports put theirs in the same temporary folder.
-        var copies: Set<URL> = []
         while model.isExporting {
-            if let export = model.exports.last {
-                copies.formUnion(export.coverCopies + (export.job?.temporaryFiles ?? []).filter { $0.lastPathComponent.hasPrefix("screen-stitch-covered-") })
-            }
             try await Task.sleep(for: .milliseconds(10))
         }
         if case let .failed(message) = model.state { Issue.record("\(message)") }
@@ -548,8 +523,6 @@ import Vision
         model.addHiddenText("Order total")
         #expect(model.staleNote(for: output)?.full == "“Order total” isn't redacted in the saved video. Combine again to redact it.")
         #expect(model.newsVideo?.standardizedFileURL == output.standardizedFileURL)
-        // The covered copy is gone once the video is made.
-        #expect(!copies.isEmpty && copies.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 
     @Test func theSummaryOnlyCallsFoundTextHidden() {

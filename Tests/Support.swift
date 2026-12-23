@@ -237,6 +237,31 @@ func filterLog(_ arguments: [String]) throws -> String {
     return log
 }
 
+// Saves a clip with its text and drawn boxes covered, the way an export does.
+func saveCovered(_ video: URL, covering tracks: [TextTrack], drawn: [DrawnBox] = [], to output: URL, size: OutputSize = .original,
+                 device: MTLDevice? = MTLCreateSystemDefaultDevice()) async throws {
+    let clip = try Prober.probe(video, ffprobe: tools!.ffprobe)
+    let fitted = EncodeJob.size(of: clip, in: EncodeJob.canvas(for: [clip], size: size))
+    let covered = try await CoveredClip.load(clip, covering: tracks, drawn: drawn, width: fitted.width, height: fitted.height)
+    defer { try? FileManager.default.removeItem(at: covered.pipe) }
+    let job = EncodeJob(segments: [.covered(clip, pipe: covered.pipe)], size: size, quality: .high, output: output)
+    let (status, errors, outcome) = try await runCovering(job, with: CoverFeed([covered], device: device)).value
+    guard status == 0, case .sent = outcome else { throw CommandError(description: "FFmpeg ended with \(status), covering \(outcome): \(errors)") }
+}
+
+// Runs FFmpeg with the frames `feed` covers. `running` gets the run once it's under way.
+func runCovering(_ job: EncodeJob, with feed: CoverFeed, running: (FFmpegRun) -> Void = { _ in }) throws -> Task<(Int32, String, CoverFeed.Outcome), Never> {
+    let run = FFmpegRun()
+    let (ends, end) = AsyncStream.makeStream(of: (Int32, String, CoverFeed.Outcome).self)
+    try run.start(ffmpeg: tools!.ffmpeg, arguments: job.arguments, duration: job.duration, onProgress: { _ in }) { status, errors in
+        end.yield((status, errors, feed.finish()))
+        end.finish()
+    }
+    feed.start { run.forceStop() }
+    running(run)
+    return Task { await ends.first { _ in true }! }
+}
+
 struct VideoInfo {
     let width: Int
     let height: Int
@@ -292,12 +317,13 @@ func averageColor(of url: URL, at time: Double) throws -> (y: Double, u: Double,
 }
 
 // The same for every frame. A still screen gives few frames, so a seek can land past the last one and read nothing.
-func frameColors(of url: URL) throws -> [(y: Double, u: Double, v: Double)] {
-    try colorReadings(["-i", url.path])
+// `crop` picks a part of each, as "width:height:x:y".
+func frameColors(of url: URL, crop: String? = nil) throws -> [(y: Double, u: Double, v: Double)] {
+    try colorReadings(["-i", url.path], crop: crop)
 }
 
-private func colorReadings(_ input: [String]) throws -> [(y: Double, u: Double, v: Double)] {
-    let log = try filterLog(input + ["-vf", "signalstats,metadata=print"])
+private func colorReadings(_ input: [String], crop: String? = nil) throws -> [(y: Double, u: Double, v: Double)] {
+    let log = try filterLog(input + ["-vf", (crop.map { "crop=\($0)," } ?? "") + "signalstats,metadata=print"])
     return log.components(separatedBy: "] frame:").dropFirst().compactMap { frame in
         func reading(_ key: String) -> Double? {
             frame.components(separatedBy: "signalstats.\(key)=").dropFirst().first?

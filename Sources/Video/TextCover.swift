@@ -1,7 +1,6 @@
 @preconcurrency import AVFoundation
 
-// Writes a copy of a clip with hidden text and hand-drawn areas covered by solid boxes, for FFmpeg to use in place of
-// the original. Sound is copied as it is.
+// Covers hidden text and hand-drawn areas with solid boxes in a clip's frames, before `CoverFeed` hands them to FFmpeg.
 enum TextCover {
     // A track's box with padding, in pixels from the top left. The padding covers slivers of letters at the edges, and
     // looks are compared over this area.
@@ -61,182 +60,12 @@ enum TextCover {
         return (own, next)
     }
 
-    // Tries the hardware encoder first, and the software one once if the hardware one is too busy to start.
-    static func write(_ source: URL, covering tracks: [TextTrack], drawn: [DrawnBox] = [], to output: URL,
-                      progress: @escaping @Sendable (Double) -> Void = { _ in }, stop: CancelFlag = CancelFlag(),
-                      pause: PauseGate = PauseGate(),
-                      newWriter: @escaping @Sendable (URL) throws -> AVAssetWriter = { try AVAssetWriter(outputURL: $0, fileType: .mov) }) async throws {
-        let asset = AVURLAsset(url: source)
-        guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
-        let audio = try await asset.loadTracks(withMediaType: .audio)
-        let duration = try await asset.load(.duration).seconds
-        let size = try await video.load(.naturalSize)
-        let transform = try await video.load(.preferredTransform)
-        let color = (try await video.load(.formatDescriptions).first).flatMap(colorProperties)
-        var audioFormats: [CMFormatDescription?] = []
-        for track in audio {
-            audioFormats.append(try await track.load(.formatDescriptions).first)
-        }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result {
-                    let steadied = tracks.map { $0.steadied() }
-                    let attempt = { (software: Bool) in
-                        try write(asset: asset, video: video, audio: Array(zip(audio, audioFormats)), size: size, transform: transform,
-                                  color: color, duration: duration, tracks: steadied, drawn: drawn, to: output, software: software,
-                                  newWriter: newWriter, progress: progress, stop: stop, pause: pause)
-                    }
-                    do {
-                        try attempt(false)
-                    } catch where HardwareEncoder.wasBusy(error) {
-                        try attempt(true)
-                    }
-                })
-            }
-        }
-    }
-
-    private static func write(asset: AVURLAsset, video: AVAssetTrack, audio: [(AVAssetTrack, CMFormatDescription?)], size: CGSize,
-                              transform: CGAffineTransform, color: [String: String]?, duration: Double, tracks: [TextTrack], drawn: [DrawnBox],
-                              to output: URL, software: Bool, newWriter: (URL) throws -> AVAssetWriter,
-                              progress: @escaping @Sendable (Double) -> Void, stop: CancelFlag, pause: PauseGate) throws {
-        try? FileManager.default.removeItem(at: output)
-        let reader = try AVAssetReader(asset: asset)
-        let writer = try newWriter(output)
-        let width = Int(size.width.rounded()), height = Int(size.height.rounded())
-
-        nonisolated(unsafe) let videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        ])
-        reader.add(videoOutput)
-        // A high bit rate, since FFmpeg compresses this copy again. H.264 stops at 4096 pixels across, so larger video
-        // uses HEVC.
-        var settings: [String: Any] = [
-            AVVideoCodecKey: max(width, height) > 4096 ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: max(width * height * 8, 4_000_000)],
-        ]
-        if let color {
-            settings[AVVideoColorPropertiesKey] = color
-        }
-        if software {
-            settings[AVVideoEncoderSpecificationKey] = HardwareEncoder.avoided
-        }
-        nonisolated(unsafe) let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        videoInput.transform = transform
-        videoInput.expectsMediaDataInRealTime = false
-        guard writer.canAdd(videoInput) else { throw TextFinderError.failed("its video format can't be redacted.") }
-        writer.add(videoInput)
-        nonisolated(unsafe) let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: nil)
-
-        var pairs: [(AVAssetReaderTrackOutput, AVAssetWriterInput)] = []
-        for (track, format) in audio {
-            let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            reader.add(readerOutput)
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
-            input.expectsMediaDataInRealTime = false
-            guard writer.canAdd(input) else { throw TextFinderError.failed("its sound format can't be kept in the redacted copy.") }
-            writer.add(input)
-            pairs.append((readerOutput, input))
-        }
-
-        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
-        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
-        writer.startSession(atSourceTime: .zero)
-
-        // Every input is fed on this one queue, so the readers and writers it captures aren't shared between threads.
-        let group = DispatchGroup()
-        let queue = DispatchQueue(label: "Screen Stitch cover")
-        nonisolated(unsafe) var reported = 0.0
-        // A frame that can't be covered fails the copy, rather than going into it as it is.
-        nonisolated(unsafe) var failure: Error?
-        nonisolated(unsafe) var looks: [Int: TextLook] = [:]
-        nonisolated(unsafe) let ahead = try LookAhead(asset: asset, video: video, tracks: tracks)
-        group.enter()
-        videoInput.requestMediaDataWhenReady(on: queue) {
-            while videoInput.isReadyForMoreMediaData {
-                while pause.isPaused, !stop.isSet {
-                    Thread.sleep(forTimeInterval: 0.1)
-                }
-                guard !stop.isSet, let sample = videoOutput.copyNextSampleBuffer() else {
-                    videoInput.markAsFinished()
-                    group.leave()
-                    return
-                }
-                let time = CMSampleBufferGetPresentationTimeStamp(sample)
-                do {
-                    guard let buffer = CMSampleBufferGetImageBuffer(sample) else { throw CocoaError(.fileReadCorruptFile) }
-                    try ahead.read(through: time.seconds + TextTrack.backfill)
-                    try cover(buffer, at: time.seconds, tracks: tracks, drawn: drawn, looks: &looks, firstLooks: ahead.looks)
-                    if adaptor.append(buffer, withPresentationTime: time) {
-                        let done = duration > 0 ? min(time.seconds / duration, 1) : 0
-                        if done - reported >= 0.005 {
-                            reported = done
-                            progress(done)
-                        }
-                        continue
-                    }
-                } catch {
-                    failure = error
-                }
-                videoInput.markAsFinished()
-                group.leave()
-                return
-            }
-        }
-        for pair in pairs {
-            nonisolated(unsafe) let (readerOutput, input) = pair
-            group.enter()
-            input.requestMediaDataWhenReady(on: queue) {
-                while input.isReadyForMoreMediaData {
-                    guard !stop.isSet, let sample = readerOutput.copyNextSampleBuffer(), input.append(sample) else {
-                        input.markAsFinished()
-                        group.leave()
-                        return
-                    }
-                }
-            }
-        }
-        group.wait()
-
-        if stop.isSet || failure != nil {
-            reader.cancelReading()
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: output)
-            throw failure ?? CancellationError()
-        }
-        if reader.status == .failed {
-            writer.cancelWriting()
-            throw reader.error ?? CocoaError(.fileReadUnknown)
-        }
-        let finished = DispatchSemaphore(value: 0)
-        writer.finishWriting { finished.signal() }
-        finished.wait()
-        if writer.status != .completed {
-            throw writer.error ?? CocoaError(.fileWriteUnknown)
-        }
-    }
-
-    // The clip's colour settings, so the copy matches clips that aren't redacted. Nil when any are missing.
-    private static func colorProperties(_ format: CMFormatDescription) -> [String: String]? {
-        let keys = [(kCMFormatDescriptionExtension_ColorPrimaries, AVVideoColorPrimariesKey),
-                    (kCMFormatDescriptionExtension_TransferFunction, AVVideoTransferFunctionKey),
-                    (kCMFormatDescriptionExtension_YCbCrMatrix, AVVideoYCbCrMatrixKey)]
-        var properties: [String: String] = [:]
-        for (from, to) in keys {
-            guard let value = CMFormatDescriptionGetExtension(format, extensionKey: from) as? String else { return nil }
-            properties[to] = value
-        }
-        return properties
-    }
-
     // Outside close readings, a box drawn while its text goes unread stays only where the text looks as it did when read
     // (the last reading, or the first for a box drawn early), so boxes don't linger after text scrolls away or show up
     // before it arrives. A box drawn by hand covers exactly where it was drawn, or where following it found, whatever
     // the picture.
-    private static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], drawn hand: [DrawnBox],
-                              looks: inout [Int: TextLook], firstLooks: [Int: TextLook]) throws {
+    static func cover(_ buffer: CVPixelBuffer, at time: Double, tracks: [TextTrack], drawn hand: [DrawnBox],
+                      looks: inout [Int: TextLook], firstLooks: [Int: TextLook]) throws {
         let boxes = tracks.indices.compactMap { index in
             tracks[index].box(at: time).map { (index, $0, false) } ?? tracks[index].earlyBox(at: time).map { (index, $0, true) }
         }
@@ -286,7 +115,7 @@ enum TextCover {
     }
 }
 
-// Reads the video a lead ahead of the copy, for how each track's text looks when it's first read, so a box drawn
+// Reads the video a lead ahead of the covering, for how each track's text looks when it's first read, so a box drawn
 // early can be checked against it. It reads frames as the decoder gives them and converts only the pixels it keeps.
 final class LookAhead {
     private let reader: AVAssetReader
@@ -310,6 +139,8 @@ final class LookAhead {
     func read(through time: Double) throws {
         while readTo < time, let first = firsts.first, first.time <= time {
             guard let sample = output.copyNextSampleBuffer() else {
+                // Without its look, text would go uncovered until it's first read.
+                guard reader.status != .failed else { throw reader.error ?? CocoaError(.fileReadUnknown) }
                 firsts.removeAll()
                 return
             }
@@ -318,14 +149,14 @@ final class LookAhead {
             guard !due.isEmpty else { continue }
             firsts.removeFirst(due.count)
             guard let buffer = CMSampleBufferGetImageBuffer(sample),
-                  CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { continue }
+                  CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { throw CocoaError(.fileReadCorruptFile) }
             defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
             guard CVPixelBufferGetPlaneCount(buffer) == 2, let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0),
-                  let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { continue }
+                  let chroma = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { throw CocoaError(.fileReadCorruptFile) }
             let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
             let lumaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), chromaRow = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
             let matrix = CVBufferCopyAttachment(buffer, kCVImageBufferYCbCrMatrixKey, nil) as? String
-            // The video's colour matrix, so each pixel converts to the colour the copy's BGRA frames show, which early
+            // The video's colour matrix, so each pixel converts to the colour the BGRA frames show, which early
             // boxes are checked against.
             let (kr, kb) = matrix == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String) ? (0.299, 0.114) : (0.2126, 0.0722)
             for first in due where abs(first.time - readTo) < 0.0005 {
@@ -431,7 +262,7 @@ struct TextLook {
     }
 }
 
-// Holds a copy between frames while a recording needs the Mac's video encoder.
+// Holds covering between frames while a recording needs the Mac.
 final class PauseGate: @unchecked Sendable {
     private let lock = NSLock()
     private var paused = false

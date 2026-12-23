@@ -1525,18 +1525,15 @@ final class StitchModel {
         log("“\(export.name)”: \(stage)")
     }
 
-    // Finishes looking for the text, writes a covered copy of each clip it was found in or has boxes drawn on, then
-    // hands the copies to FFmpeg in place of those clips. Searching, covering and compressing share one progress bar.
+    // Finishes looking for the text, then has the clips it was found in, or with boxes drawn on, covered as FFmpeg reads
+    // them. Searching and compressing share one progress bar.
     private func redact(_ export: Export) {
-        let stop = CancelFlag()
-        export.coverStop = stop
         let texts = export.texts
         let clips = export.clips
         let searchSeconds = clips.filter { needsSearch($0, for: texts) }.reduce(0) { $0 + $1.duration }
-        let searchShare = Export.shares(searching: searchSeconds, redacting: export.clips.reduce(0) { $0 + $1.duration },
-                                        total: export.duration).search
+        let searchShare = Export.searchShare(searching: searchSeconds, total: export.duration)
         Task {
-            var covered: [UUID: Clip] = [:]
+            var covered: [UUID: CoveredClip] = [:]
             var redacting: String?
             var failure: String?
             do {
@@ -1569,60 +1566,42 @@ final class StitchModel {
                 }
                 export.record = hiddenRecord(items: export.items, texts: texts, tracks: tracks, boxes: export.boxes, size: export.size)
 
-                let covering = clips.filter { tracks[$0.id] != nil || export.boxes[$0.id] != nil }
-                let coverTotal = max(covering.reduce(0) { $0 + $1.duration }, 0.001)
-                // Split what's left of the bar now that it's known which clips need a covered copy.
-                let rest = Export.shares(searching: 0, redacting: covering.isEmpty ? 0 : coverTotal, total: export.duration).cover
-                let coverShare = (1 - searchShare) * rest
-                var done = 0.0
-                for clip in covering {
+                let canvas = EncodeJob.canvas(for: clips, size: export.size)
+                for clip in clips where tracks[clip.id] != nil || export.boxes[clip.id] != nil {
                     redacting = clip.name
-                    let number = (clips.firstIndex(of: clip) ?? 0) + 1
-                    setStage(export, clips.count == 1 ? "Redacting the clip" : "Redacting clip \(number) of \(clips.count)")
-                    let copy = FileManager.default.temporaryDirectory.appendingPathComponent("screen-stitch-covered-\(UUID().uuidString).mov")
-                    export.coverCopies.append(copy)
-                    let before = done
-                    try await TextCover.write(clip.url, covering: tracks[clip.id] ?? [], drawn: export.boxes[clip.id] ?? [], to: copy, progress: { value in
-                        Task { @MainActor in export.progress = searchShare + coverShare * (before + value * clip.duration) / coverTotal }
-                    }, stop: stop, pause: export.coverPause)
-                    done += clip.duration
-                    // Read back rather than assumed, since the copy only has the streams AVFoundation could carry over.
-                    guard let tools, let copied = await Prober.probeAll([copy], ffprobe: tools.ffprobe).first?.1 else {
-                        throw ProbeError("Couldn't read “\(clip.name)” after redacting its text.")
-                    }
-                    covered[clip.id] = copied
+                    let size = EncodeJob.size(of: clip, in: canvas)
+                    covered[clip.id] = try await CoveredClip.load(clip, covering: tracks[clip.id] ?? [], drawn: export.boxes[clip.id] ?? [],
+                                                                  width: size.width, height: size.height)
                 }
-                // Cancel can land while the last copy is finishing.
                 if export.cancelled { throw CancellationError() }
-                export.progressBase = searchShare + coverShare
+                export.progressBase = searchShare
             } catch {
-                export.coverCopies.forEach { try? FileManager.default.removeItem(at: $0) }
-                export.coverCopies = []
                 export.record = nil
                 if !(export.cancelled || error is CancellationError) {
-                    let place = redacting.map { " in “\($0)”" } ?? ""
-                    failure = (error as? ProbeError)?.errorDescription ?? "Couldn't redact the text\(place): \(error.localizedDescription)"
+                    failure = (error as? ProbeError)?.errorDescription ?? Self.redactingFailureMessage(clip: redacting, error)
                 }
             }
-            export.coverStop = nil
             if let failure {
                 end(export, .failed(failure))
             } else if export.cancelled {
                 end(export, .cancelled)
             } else {
-                let copies = export.coverCopies
-                export.coverCopies = []
-                startFFmpeg(export, replacing: covered, temporaryFiles: copies)
+                startFFmpeg(export, covering: covered)
             }
         }
     }
 
-    private func startFFmpeg(_ export: Export, replacing covered: [UUID: Clip] = [:], temporaryFiles copies: [URL] = []) {
+    static func redactingFailureMessage(clip: String?, _ error: Error) -> String {
+        "Couldn't redact the text\(clip.map { " in “\($0)”" } ?? ""): \(error.localizedDescription)"
+    }
+
+    private func startFFmpeg(_ export: Export, covering covered: [UUID: CoveredClip] = [:]) {
         guard let tools else { return }
         let temporary = FileManager.default.temporaryDirectory
         let clips = export.clips
         let unfinished = Self.unfinishedFile(for: export.output)
         var job: EncodeJob
+        var cover: CoverFeed?
         do {
             if export.joins {
                 job = EncodeJob(clips: clips, size: export.size, quality: export.quality, output: unfinished)
@@ -1636,7 +1615,7 @@ final class StitchModel {
                 let segments: [EncodeJob.Segment] = try export.items.map { item in
                     switch item {
                     case let .clip(clip):
-                        return .clip(covered[clip.id] ?? clip)
+                        return covered[clip.id].map { .covered(clip, pipe: $0.pipe) } ?? .clip(clip)
                     case let .card(card):
                         let image = temporary.appendingPathComponent("screen-stitch-card-\(UUID().uuidString).png")
                         let drawn = DogIntro.isDog(card) ? DogIntro.png(width: width, height: height)
@@ -1650,14 +1629,19 @@ final class StitchModel {
                     }
                 }
                 job = EncodeJob(segments: segments, size: export.size, quality: export.quality, output: unfinished)
-                job.temporaryFiles = images + copies
+                job.temporaryFiles = images + covered.values.map(\.pipe)
+                if !covered.isEmpty {
+                    cover = try CoverFeed(clips.compactMap { covered[$0.id] }, pause: export.coverPause)
+                }
             }
         } catch {
-            copies.forEach { try? FileManager.default.removeItem(at: $0) }
+            covered.values.forEach { try? FileManager.default.removeItem(at: $0.pipe) }
             end(export, .failed("Couldn't \(clips.count == 1 ? "compress the clip" : "combine the clips"): \(error.localizedDescription)"))
             return
         }
-        setStage(export, export.joins ? "Joining" : clips.count == 1 ? "Compressing" : "Combining and compressing")
+        setStage(export, export.joins ? "Joining"
+            : cover != nil ? (clips.count == 1 ? "Redacting and compressing" : "Redacting and combining")
+            : clips.count == 1 ? "Compressing" : "Combining and compressing")
         let run = FFmpegRun()
         let base = export.progressBase
         do {
@@ -1666,13 +1650,17 @@ final class StitchModel {
                 arguments: job.arguments,
                 duration: job.duration,
                 onProgress: { value in Task { @MainActor in export.progress = base + (1 - base) * value } },
-                onExit: { status, errors in Task { @MainActor in self.finish(export, status: status, errors: errors) } }
+                onExit: { [cover] status, errors in
+                    let covering = cover?.finish()
+                    Task { @MainActor in self.finish(export, status: status, errors: errors, covering: covering) }
+                }
             )
         } catch {
             job.temporaryFiles.forEach { try? FileManager.default.removeItem(at: $0) }
             end(export, .failed("Couldn't start FFmpeg: \(error.localizedDescription)"))
             return
         }
+        cover?.start(onFailure: run.forceStop)
         if recording.isCapturing {
             run.setBackground(true)
         }
@@ -1693,7 +1681,6 @@ final class StitchModel {
             end(export, .cancelled)
         case .running:
             export.cancelled = true
-            export.coverStop?.set()
             export.run?.forceStop()
         default:
             break
@@ -1704,8 +1691,6 @@ final class StitchModel {
         textSearches.values.forEach { $0.cancel() }
         for export in exports where export.status == .running {
             export.cancelled = true
-            export.coverStop?.set()
-            export.coverCopies.forEach { try? FileManager.default.removeItem(at: $0) }
             if let run = export.run, let job = export.job {
                 run.forceStopAndWait()
                 removePartialOutput(of: job)
@@ -1745,7 +1730,7 @@ final class StitchModel {
         seenFiles.insert(file.deletingLastPathComponent().standardizedFileURL.appendingPathComponent(file.lastPathComponent))
     }
 
-    private func finish(_ export: Export, status: Int32, errors: String) {
+    private func finish(_ export: Export, status: Int32, errors: String, covering: CoverFeed.Outcome? = nil) {
         guard let job = export.job else { return }
         export.run = nil
         export.job = nil
@@ -1753,6 +1738,13 @@ final class StitchModel {
         if export.cancelled {
             removePartialOutput(of: job)
             end(export, .cancelled)
+        } else if case let .failed(clip, error) = covering {
+            removePartialOutput(of: job)
+            end(export, .failed(Self.redactingFailureMessage(clip: clip, error)))
+        } else if status == 0, case .stopped = covering {
+            // It left before the last covered frame, so the video may end early.
+            removePartialOutput(of: job)
+            end(export, .failed("Couldn't \(action(for: job)). FFmpeg stopped before the end."))
         } else if status == 0 {
             do {
                 try putInPlace(job.output, for: export)
@@ -1784,11 +1776,14 @@ final class StitchModel {
             announce(export, bytes: bytes)
         } else {
             removePartialOutput(of: job)
-            let action = job.clips.count == 1 ? "compress the clip" : "combine the clips"
             end(export, .failed(errors.isEmpty
-                ? "Couldn't \(action) (FFmpeg exited with status \(status))."
-                : "Couldn't \(action). FFmpeg reported:\n\(errors)"))
+                ? "Couldn't \(action(for: job)) (FFmpeg exited with status \(status))."
+                : "Couldn't \(action(for: job)). FFmpeg reported:\n\(errors)"))
         }
+    }
+
+    private func action(for job: EncodeJob) -> String {
+        job.clips.count == 1 ? "compress the clip" : "combine the clips"
     }
 
     private func end(_ export: Export, _ status: Export.Status) {

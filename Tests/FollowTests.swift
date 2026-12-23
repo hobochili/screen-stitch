@@ -160,8 +160,8 @@ func makeLinesVideo(_ url: URL, frames: Int, header: Bool = false, lines: (Int) 
         let box = try #require(model.boxes(in: clip).first)
         #expect(box.path != nil && model.following.isEmpty && model.followFailures.isEmpty)
 
-        let covered = folder.file("covered.mov")
-        try await TextCover.write(video, covering: [], drawn: [box], to: covered)
+        let covered = folder.file("covered.mp4")
+        try await saveCovered(video, covering: [], drawn: [box], to: covered)
         func pixels(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX * 640, y: rect.minY * 360, width: rect.width * 640, height: rect.height * 360).insetBy(dx: 4, dy: 4)
         }

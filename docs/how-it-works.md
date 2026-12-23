@@ -69,15 +69,21 @@ in `~/Library/Caches/Screen Stitch/Redactions`, so a relaunch doesn't search aga
 number, and a clip is searched again if its file changes. Rotated video isn't searched, and combining stops with a
 message. Text matches with spaces, dashes and brackets ignored, and dots, commas and slashes where the text has them, so
 4242424242424242 also finds 4242 4242 4242 4242 but 9611 doesn't find $96.11. Text of eight characters or more with
-spaces or punctuation in it matches a character off for every eight. Only clips where text was found are rewritten,
-using AVFoundation. A box stays up through frames where its text went unread. Within a second of readings on both sides
-it stays whatever the picture shows, as when the text fades or is highlighted. Otherwise it starts half a second early,
-or up to 10 seconds early for text that sat still, and stays only where the picture matches the text as it was read.
-Text that jumps between two readings, as a page does when scrolled a notch, gets one box over both places until the
-second. Each box reaches a few pixels past its text, but stops halfway to the next word on the line. The boxes are drawn
-into the decoded frames before they're re-encoded, so no original pixels remain under them. They can't be recovered from
-the saved video. The sound is copied as it is. FFmpeg then compresses those copies like any other clip, and Screen
-Stitch deletes them afterwards. The original clips are never modified.
+spaces or punctuation in it matches a character off for every eight.
+
+A box stays up through frames where its text went unread. Within a second of readings on both sides it stays whatever
+the picture shows, as when the text fades or is highlighted. Otherwise it starts half a second early, or up to 10
+seconds early for text that sat still, and stays only where the picture matches the text as it was read. Text that jumps
+between two readings, as a page does when scrolled a notch, gets one box over both places until the second. Each box
+reaches a few pixels past its text, but stops halfway to the next word on the line.
+
+Text and drawn boxes are covered as FFmpeg compresses, so no copy of a clip is written first. Screen Stitch decodes each
+clip that has something to cover, fills the boxes in, scales the frame to its size in the video on the graphics chip, or
+on the processor if the chip can't, and sends it to FFmpeg uncompressed through a named pipe, with its own time. FFmpeg
+reads that in place of the clip's picture and takes the sound from the clip itself. No original pixels remain under the
+boxes, so they can't be recovered from the saved video. If a frame can't be read or covered, Screen Stitch stops FFmpeg
+and the save fails, so an uncovered frame never goes out. Clips with nothing to cover go to FFmpeg as they are. The
+original clips are never modified.
 
 **Combine Without Compressing** copies each clip's video and audio as they are (H.264 or HEVC, with AAC) into an MP4,
 so none of this applies to it. With text to redact, it's offered only once the search shows the text isn't in any clip,
@@ -105,7 +111,8 @@ the first launch a day or more later.
 
 While you record, searches and FFmpeg don't pause. They move into macOS's background priority band, which runs them at
 low priority, mostly on the efficiency cores and with their disk use throttled. They finish later but leave the
-recording what it needs, and they move back out when it stops.
+recording what it needs, and they move back out when it stops. Covering does pause until the recording stops, and FFmpeg
+waits for its frames.
 
 The Export Log keeps the last 3000 lines of what searches and exports did, in memory only. It's empty after a relaunch.
 

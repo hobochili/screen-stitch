@@ -159,6 +159,6 @@ copy's. Stop if it isn't. Real clicks can't run while the screen is locked.
 | `Sources/App` | The app, its menus, the app delegate and the command line |
 | `Sources/Model` | The session (`StitchModel`), clips and formatting |
 | `Sources/Recording` | The recording flow from picking to stopping, ScreenCaptureKit, shortcuts and everything drawn on screen |
-| `Sources/Video` | Finding FFmpeg, reading clips, drawing title cards and building the command that combines them |
+| `Sources/Video` | Finding FFmpeg, reading clips, finding and covering text, drawing title cards and building the command that combines them |
 | `Sources/Views` | The SwiftUI windows and sheets |
 | `Tests` | Swift Testing suites, run with `test.sh` |
